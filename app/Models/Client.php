@@ -19,6 +19,7 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 /**
  * @property string $id
  * @property string $name
+ * @property array<string, string>|null $custom_fields
  * @property string $organization_id
  * @property-read bool $is_archived
  * @property Carbon|null $archived_at
@@ -44,6 +45,7 @@ class Client extends Model implements AuditableContract
      */
     protected $casts = [
         'name' => 'string',
+        'custom_fields' => 'array',
         'archived_at' => 'datetime',
     ];
 
