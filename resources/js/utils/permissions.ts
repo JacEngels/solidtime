@@ -175,3 +175,15 @@ export function canDeleteOrganizationGoals() {
 export function canDeleteGoals() {
     return canDeleteOwnGoals() || canDeleteOrganizationGoals();
 }
+
+export function canViewCustomFields() {
+    return currentUserHasPermission('custom-fields:view');
+}
+
+export function canManageCustomFields() {
+    return (
+        currentUserHasPermission('custom-fields:create') &&
+        currentUserHasPermission('custom-fields:update') &&
+        currentUserHasPermission('custom-fields:delete')
+    );
+}

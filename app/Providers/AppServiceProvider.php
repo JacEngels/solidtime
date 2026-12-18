@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Models\Client;
+use App\Models\CustomField;
 use App\Models\FailedJob;
 use App\Models\Member;
 use App\Models\Organization;
@@ -70,6 +71,7 @@ class AppServiceProvider extends ServiceProvider
         Model::preventAccessingMissingAttributes(! $this->app->isProduction());
         Relation::enforceMorphMap([
             'client' => Client::class,
+            'custom-field' => CustomField::class,
             'failed-job' => FailedJob::class,
             'membership' => Member::class,
             'organization' => Organization::class,

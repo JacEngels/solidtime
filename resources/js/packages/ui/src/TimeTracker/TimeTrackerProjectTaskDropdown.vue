@@ -193,6 +193,7 @@ function addProjectToFilterObject(
             created_at: '',
             updated_at: '',
             value: '',
+            custom_fields: {},
             is_archived: false,
             projects: [newProject],
         });
@@ -210,6 +211,7 @@ function updateFilteredResults() {
             created_at: '',
             updated_at: '',
             value: '',
+            custom_fields: {},
             is_archived: false,
             projects: [
                 {

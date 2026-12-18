@@ -206,6 +206,11 @@ return [
     'overlapping_time_entry' => 'Overlapping time entries are not allowed.',
     'tag_name_already_exists' => 'A tag with the same name already exists in the organization.',
     'client_name_already_exists' => 'A client with the same name already exists in the organization.',
+    'custom_field_unknown' => 'The custom field ":key" does not exist in the organization.',
+    'custom_field_value_already_exists' => 'The value of the custom field ":name" is already used by another client in the organization.',
+    'custom_field_value_duplicate_in_request' => 'The value of the custom field ":name" is used more than once in the request.',
+    'custom_field_key_already_exists' => 'A custom field with the same key already exists in the organization.',
+    'custom_field_has_duplicate_values' => 'The custom field can not be made unique, because some values are used by more than one client.',
     'task_name_already_exists' => 'A task with the same name already exists in the project.',
     'invitation_already_exists' => 'The email has already been invited to the organization. Please wait for the user to accept the invitation or resend the invitation email.',
 

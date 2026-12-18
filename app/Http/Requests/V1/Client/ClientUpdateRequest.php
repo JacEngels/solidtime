@@ -7,8 +7,10 @@ namespace App\Http\Requests\V1\Client;
 use App\Http\Requests\V1\BaseFormRequest;
 use App\Models\Client;
 use App\Models\Organization;
+use App\Service\CustomFieldService;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Validation\Validator;
 use Korridor\LaravelModelValidationRules\Rules\UniqueEloquent;
 
 /**
@@ -39,7 +41,34 @@ class ClientUpdateRequest extends BaseFormRequest
             'is_archived' => [
                 'boolean',
             ],
+            // Values of the custom fields of the organization (custom field key => value). Only the given keys are changed, null or an empty string removes a value.
+            ...app(CustomFieldService::class)->valueRules(),
         ];
+    }
+
+    /**
+     * @return array<int, callable(Validator): void>
+     */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                $values = $this->input('custom_fields');
+                if (is_array($values)) {
+                    app(CustomFieldService::class)->validateClientValues($validator, $this->organization, $values, $this->client?->getKey());
+                }
+            },
+        ];
+    }
+
+    /**
+     * @return array<array-key, mixed>
+     */
+    public function getCustomFields(): array
+    {
+        $values = $this->input('custom_fields');
+
+        return is_array($values) ? $values : [];
     }
 
     public function getIsArchived(): bool

@@ -57,6 +57,13 @@ export type UpdateTaskBody = ZodiosBodyByAlias<SolidTimeApi, 'updateTask'>;
 
 export type ClientIndexResponse = ZodiosResponseByAlias<SolidTimeApi, 'getClients'>;
 export type Client = ClientIndexResponse['data'][0];
+export type UpdateMultipleClientsBody = ZodiosBodyByAlias<SolidTimeApi, 'updateMultipleClients'>;
+
+export type CustomFieldIndexResponse = ZodiosResponseByAlias<SolidTimeApi, 'getCustomFields'>;
+export type CustomField = CustomFieldIndexResponse['data'][0];
+export type CustomFieldEntityType = CustomField['entity_type'];
+export type CreateCustomFieldBody = ZodiosBodyByAlias<SolidTimeApi, 'createCustomField'>;
+export type UpdateCustomFieldBody = ZodiosBodyByAlias<SolidTimeApi, 'updateCustomField'>;
 
 export type MemberIndexResponse = ZodiosResponseByAlias<SolidTimeApi, 'getMembers'>;
 export type Member = MemberIndexResponse['data'][0];

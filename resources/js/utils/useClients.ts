@@ -27,10 +27,10 @@ export const useClientsStore = defineStore('clients', () => {
         }
     }
 
-    async function updateClient(clientId: string, clientBody: UpdateClientBody) {
+    async function updateClient(clientId: string, clientBody: UpdateClientBody): Promise<boolean> {
         const organization = getCurrentOrganizationId();
         if (organization) {
-            await handleApiRequestNotifications(
+            const response = await handleApiRequestNotifications(
                 () =>
                     api.updateClient(clientBody, {
                         params: {
@@ -42,7 +42,9 @@ export const useClientsStore = defineStore('clients', () => {
                 'Failed to update client'
             );
             queryClient.invalidateQueries({ queryKey: ['clients'] });
+            return response !== undefined;
         }
+        return false;
     }
 
     async function deleteClient(clientId: string) {
