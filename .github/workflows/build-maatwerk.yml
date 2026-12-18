@@ -1,0 +1,96 @@
+# Builds the Docker image of the Loeihard fork (same build as build-public.yml, without extensions)
+# and pushes it to GHCR, so it can be deployed to the staging environment in Coolify.
+on:
+  push:
+    branches:
+      - feature/maatwerk
+  workflow_dispatch:
+
+permissions:
+  packages: write
+  contents: read
+
+concurrency:
+  group: build-maatwerk-${{ github.ref }}
+  cancel-in-progress: true
+
+name: Build - Maatwerk (GHCR)
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - name: "Check out code"
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: "Image name and version"
+        id: info
+        run: |
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          echo "build=$(git rev-parse --short=8 HEAD)" >> "$GITHUB_OUTPUT"
+          # Version of the upstream release this branch is based on, falls back to 0.0.0 if the fork has no tags
+          tag=$(git describe --tags --abbrev=0 --match 'v*[0-9].*[0-9].*[0-9]' 2>/dev/null || echo "v0.0.0")
+          echo "app_version=${tag#v}-maatwerk" >> "$GITHUB_OUTPUT"
+
+      - name: "Copy .env template for production"
+        run: |
+          cp .env.production .env
+          rm .env.production .env.ci .env.example
+          sed -i 's/APP_VERSION=0.0.0/APP_VERSION=${{ steps.info.outputs.app_version }}/g' .env
+          sed -i 's/APP_BUILD=0/APP_BUILD=${{ steps.info.outputs.build }}/g' .env
+
+      - name: "Setup PHP"
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, dom, fileinfo, pgsql
+
+      - name: "Install composer dependencies"
+        run: composer install --no-dev --no-ansi --no-interaction --prefer-dist --ignore-platform-reqs --classmap-authoritative
+
+      - name: "Use Node.js"
+        uses: actions/setup-node@v7
+        with:
+          node-version: '20.x'
+
+      - name: "Install npm dependencies"
+        run: npm ci
+
+      - name: "Build frontend"
+        run: npm run build
+
+      - name: "Docker meta"
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ steps.info.outputs.image }}
+          tags: |
+            type=raw,value=maatwerk
+            type=sha,prefix=maatwerk-
+
+      - name: "Login to GHCR"
+        uses: docker/login-action@v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: "Set up Docker Buildx"
+        uses: docker/setup-buildx-action@v4
+
+      - name: "Build and push"
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/prod/Dockerfile
+          build-args: |
+            DOCKER_FILES_BASE_PATH=docker/prod/
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
