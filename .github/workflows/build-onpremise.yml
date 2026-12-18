@@ -25,6 +25,8 @@ env:
 name: Build - On Premise
 jobs:
   build:
+    # Only runs in the upstream repository, it needs secrets/private repositories of solidtime
+    if: github.repository == 'solidtime-io/solidtime'
     strategy:
       matrix:
         include:
@@ -235,6 +237,8 @@ jobs:
           retention-days: 1
 
   merge:
+    # Only runs in the upstream repository, it needs secrets/private repositories of solidtime
+    if: github.repository == 'solidtime-io/solidtime'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     needs:
