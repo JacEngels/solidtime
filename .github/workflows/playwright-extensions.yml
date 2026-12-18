@@ -4,6 +4,8 @@ permissions:
   contents: read
 jobs:
   test:
+    # Only runs in the upstream repository, it needs secrets/private repositories of solidtime
+    if: github.repository == 'solidtime-io/solidtime'
     name: test (${{ matrix.variant }})
     runs-on: ubuntu-latest
     timeout-minutes: 60

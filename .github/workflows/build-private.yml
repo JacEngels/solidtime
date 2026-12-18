@@ -19,6 +19,8 @@ permissions:
 name: Build - Private
 jobs:
   build:
+    # Only runs in the upstream repository, it needs secrets/private repositories of solidtime
+    if: github.repository == 'solidtime-io/solidtime'
     runs-on: ubuntu-latest
     timeout-minutes: 20
 

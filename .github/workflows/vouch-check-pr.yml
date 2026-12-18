@@ -14,11 +14,13 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # Only runs in the upstream repository
     if: >-
+      github.repository == 'solidtime-io/solidtime' && (
       github.event_name == 'pull_request_target' ||
       (github.event_name == 'issue_comment' &&
        github.event.issue.pull_request &&
-       contains(github.event.comment.body, '/recheck'))
+       contains(github.event.comment.body, '/recheck')))
 
     steps:
       # Pull requests of 50 changed lines or fewer skip the vouch requirement.
