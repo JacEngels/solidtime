@@ -1,16 +1,16 @@
 # Docker Compose for deploying the Loeihard fork with Coolify (staging/production).
-# Based on https://github.com/solidtime-io/self-hosting-examples (1-docker-with-database),
-# but uses the image that .github/workflows/build-maatwerk.yml pushes to GHCR.
+# Based on https://github.com/solidtime-io/self-hosting-examples (1-docker-with-database).
+# Coolify builds the image itself from docker/coolify/Dockerfile, so "Auto Deploy" via the GitHub App works.
 #
 # In Coolify:
-# - Compose file: /docker/coolify/docker-compose.yml
+# - Build pack: Docker Compose, compose file: /docker/coolify/docker-compose.yml
 # - Set the domain on the "app" service (port 8000)
 # - Fill in the required variables (APP_URL, APP_KEY, PASSPORT_*, MAIL_*) in the Environment Variables tab
-# - Disable "Auto Deploy": the image is built by GitHub Actions, which triggers the deployment via webhook afterwards
 
 x-solidtime-image: &solidtime-image
-  image: "ghcr.io/jacengels/solidtime:${SOLIDTIME_IMAGE_TAG:-maatwerk}"
-  pull_policy: always
+  build:
+    context: ../..
+    dockerfile: docker/coolify/Dockerfile
   restart: always
   user: "1000:1000"
   volumes:
