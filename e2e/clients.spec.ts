@@ -484,3 +484,38 @@ test.describe('Clients Pagination', () => {
         await expect(page.getByText(prefix + '00')).not.toBeVisible();
     });
 });
+
+test('test that a custom field can be added from the create client modal and is saved on the client', async ({
+    page,
+}) => {
+    const newClientName = 'New Client ' + Math.floor(1 + Math.random() * 10000);
+    await goToClientsOverview(page);
+    await page.getByRole('button', { name: 'Create Client' }).click();
+    await page.getByPlaceholder('Client Name').fill(newClientName);
+
+    await page.getByRole('button', { name: 'Add field' }).click();
+    await page.getByLabel('New field name').fill('Debtor number');
+    await Promise.all([
+        page.getByRole('button', { name: 'Add', exact: true }).click(),
+        page.waitForResponse(
+            async (response) =>
+                response.url().includes('/custom-fields') &&
+                response.request().method() === 'POST' &&
+                response.status() === 201 &&
+                (await response.json()).data.key === 'debtor_number'
+        ),
+    ]);
+
+    await page.getByLabel('Debtor number').fill('D-1001');
+    await Promise.all([
+        page.getByRole('button', { name: 'Create Client' }).click(),
+        page.waitForResponse(
+            async (response) =>
+                response.url().includes('/clients') &&
+                response.request().method() === 'POST' &&
+                response.status() === 201 &&
+                (await response.json()).data.custom_fields.debtor_number === 'D-1001'
+        ),
+    ]);
+    await expect(page.getByTestId('client_table')).toContainText(newClientName);
+});
