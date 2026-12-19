@@ -1092,7 +1092,7 @@ test.describe('Employee Reporting Restrictions', () => {
         ).not.toBeAttached();
     });
 
-    test('employee can see the shared reports tab for their private reports', async ({
+    test('employee can see the saved reports tab for their private reports', async ({
         employee,
     }) => {
         await employee.page.goto(PLAYWRIGHT_BASE_URL + '/reporting');
@@ -1106,7 +1106,7 @@ test.describe('Employee Reporting Restrictions', () => {
         await expect(mainContent.getByRole('tab', { name: 'Detailed' })).toBeVisible();
 
         // Employees can save private reports about their own time entries
-        await expect(mainContent.getByRole('tab', { name: 'Shared' })).toBeVisible();
+        await expect(mainContent.getByRole('tab', { name: 'Saved' })).toBeVisible();
     });
 
     test('employee cannot see Cost column in reporting by default', async ({ ctx, employee }) => {

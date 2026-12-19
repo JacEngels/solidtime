@@ -48,6 +48,7 @@ import {
 import { getCurrentMembershipId, getCurrentOrganizationId, getCurrentRole } from '@/utils/useUser';
 import { useSessionStorage, useStorage } from '@vueuse/core';
 import { useNotificationsStore } from '@/utils/notification';
+import { Link } from '@inertiajs/vue3';
 import type { ExportFormat } from '@/types/reporting';
 import { getRandomColorWithSeed } from '@/packages/ui/src/utils/color';
 import { useProjectsQuery } from '@/utils/useProjectsQuery';
@@ -351,12 +352,6 @@ const { locked: billableRatesLocked } = useBillableRatesLock();
         <div class="flex items-center space-x-3 sm:space-x-6">
             <PageTitle :icon="ChartBarIcon" title="Reporting"></PageTitle>
             <ReportingTabNavbar active="reporting" class="hidden sm:flex"></ReportingTabNavbar>
-            <span
-                v-if="openedReportName"
-                class="hidden sm:inline text-sm text-text-secondary truncate max-w-64"
-                data-testid="opened_report_name">
-                Report: <span class="font-medium text-text-primary">{{ openedReportName }}</span>
-            </span>
         </div>
         <div class="hidden sm:flex space-x-2">
             <DropdownMenu>
@@ -416,6 +411,22 @@ const { locked: billableRatesLocked } = useBillableRatesLock();
                 </DropdownMenuItem>
             </DropdownMenuContent>
         </DropdownMenu>
+    </MainContainer>
+    <MainContainer
+        v-if="openedReportName"
+        class="py-2.5 border-b border-default-background-separator flex items-center gap-3 text-sm"
+        data-testid="opened_report_bar">
+        <span class="text-text-secondary shrink-0">Report</span>
+        <span
+            class="font-medium text-text-primary break-words min-w-0"
+            data-testid="opened_report_name">
+            {{ openedReportName }}
+        </span>
+        <Link
+            :href="route('reporting.shared')"
+            class="ml-auto shrink-0 text-text-secondary hover:text-text-primary">
+            All saved reports
+        </Link>
     </MainContainer>
     <MainContainer class="sm:hidden py-2 border-b border-default-background-separator">
         <ReportingTabNavbar active="reporting"></ReportingTabNavbar>

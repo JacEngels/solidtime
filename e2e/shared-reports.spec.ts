@@ -169,7 +169,7 @@ test('test that a shared report can be edited to toggle public/private and then 
         page.getByRole('menuitem', { name: /^Delete Report/ }).click(),
     ]);
 
-    await expect(page.getByText('No shared reports found')).toBeVisible();
+    await expect(page.getByText('No saved reports found')).toBeVisible();
 });
 
 // ──────────────────────────────────────────────────
