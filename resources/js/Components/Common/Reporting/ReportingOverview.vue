@@ -36,7 +36,7 @@ import UpgradeModal from '@/packages/ui/src/UpgradeModal.vue';
 import type { UpgradeFeature } from '@/packages/ui/src/UpgradeModal/useUpgradeCta';
 import { canCreateReports } from '@/utils/permissions';
 import { isAllowedToPerformPremiumAction } from '@/utils/billing';
-import { computed, type ComputedRef, inject, ref, watch } from 'vue';
+import { computed, type ComputedRef, inject, onMounted, ref, watch } from 'vue';
 import { type GroupingOption, useReportingStore } from '@/utils/useReporting';
 import {
     type AggregatedTimeEntries,
@@ -106,6 +106,43 @@ watch(
     },
     { immediate: true }
 );
+
+// A saved report can be opened inside the app via /reporting?report=<id>: its filters are loaded into this page
+const openedReportName = ref<string | null>(null);
+
+async function loadReportFromUrl() {
+    const reportId = new URLSearchParams(window.location.search).get('report');
+    const organizationId = getCurrentOrganizationId();
+    if (!reportId || !organizationId) {
+        return;
+    }
+    const response = await handleApiRequestNotifications(() =>
+        api.getReport({ params: { organization: organizationId, report: reportId } })
+    );
+    const report = response?.data;
+    if (!report) {
+        return;
+    }
+    const properties = report.properties;
+    startDate.value = getLocalizedDayJs(properties.start).format();
+    endDate.value = getLocalizedDayJs(properties.end).format();
+    selectedMembers.value = properties.member_ids ?? [];
+    selectedProjects.value = properties.project_ids ?? [];
+    selectedTasks.value = properties.task_ids ?? [];
+    selectedClients.value = properties.client_ids ?? [];
+    selectedTags.value = properties.tag_ids ?? [];
+    tagMatchType.value = (properties.tag_match_type as TagMatchType | null) ?? 'contains';
+    billable.value = properties.billable === null ? null : properties.billable ? 'true' : 'false';
+    entryType.value = (properties.time_entry_type as 'work' | 'break' | null) ?? null;
+    roundingEnabled.value = properties.rounding_type !== null;
+    roundingType.value = (properties.rounding_type as TimeEntryRoundingType | null) ?? 'nearest';
+    roundingMinutes.value = properties.rounding_minutes ?? 15;
+    group.value = properties.group as GroupingOption;
+    subGroup.value = properties.sub_group as GroupingOption;
+    openedReportName.value = report.name;
+}
+
+onMounted(loadReportFromUrl);
 
 function getOptimalGroupingOption(start: string, end: string): 'day' | 'week' | 'month' {
     const diffInDays = getDayJsInstance()(end).diff(getDayJsInstance()(start), 'd');
@@ -314,6 +351,12 @@ const { locked: billableRatesLocked } = useBillableRatesLock();
         <div class="flex items-center space-x-3 sm:space-x-6">
             <PageTitle :icon="ChartBarIcon" title="Reporting"></PageTitle>
             <ReportingTabNavbar active="reporting" class="hidden sm:flex"></ReportingTabNavbar>
+            <span
+                v-if="openedReportName"
+                class="hidden sm:inline text-sm text-text-secondary truncate max-w-64"
+                data-testid="opened_report_name">
+                Report: <span class="font-medium text-text-primary">{{ openedReportName }}</span>
+            </span>
         </div>
         <div class="hidden sm:flex space-x-2">
             <DropdownMenu>

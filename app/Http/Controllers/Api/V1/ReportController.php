@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\ReportVisibility;
 use App\Enums\Weekday;
 use App\Http\Requests\V1\Report\ReportIndexRequest;
 use App\Http\Requests\V1\Report\ReportStoreRequest;
@@ -16,6 +17,7 @@ use App\Service\Dto\ReportPropertiesDto;
 use App\Service\ReportService;
 use App\Service\TimezoneService;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 
 class ReportController extends Controller
@@ -29,6 +31,31 @@ class ReportController extends Controller
         if ($report !== null && $report->organization_id !== $organization->id) {
             throw new AuthorizationException('Report does not belong to organization');
         }
+    }
+
+    /**
+     * Checks a permission for a single report. A private report can only be accessed by the user that created it,
+     * with either the organization wide permission (e.g. "reports:view") or the own permission (e.g. "reports:view:own").
+     * Reports that are visible for the organization need the organization wide permission.
+     *
+     * @param  'view'|'update'|'delete'  $action
+     *
+     * @throws AuthorizationException
+     */
+    private function checkReportPermission(Organization $organization, Report $report, string $action): void
+    {
+        if ($report->organization_id !== $organization->id) {
+            throw new AuthorizationException('Report does not belong to organization');
+        }
+        if ($report->visibility === ReportVisibility::Private) {
+            if ($report->user_id !== $this->user()->getKey()) {
+                throw new AuthorizationException;
+            }
+            $this->checkAnyPermission($organization, ['reports:'.$action, 'reports:'.$action.':own']);
+
+            return;
+        }
+        parent::checkPermission($organization, 'reports:'.$action);
     }
 
     /**
@@ -53,12 +80,25 @@ class ReportController extends Controller
      */
     public function index(Organization $organization, ReportIndexRequest $request): ReportCollection
     {
-        $this->checkPermission($organization, 'reports:view');
+        $this->checkAnyPermission($organization, ['reports:view', 'reports:view:own']);
+        $canViewOrganizationReports = $this->hasPermission($organization, 'reports:view');
+        $userId = $this->user()->getKey();
 
         $reports = Report::query()
             ->orderBy('created_at', 'desc')
             ->orderBy('id')
             ->whereBelongsTo($organization, 'organization')
+            ->where(function (Builder $builder) use ($canViewOrganizationReports, $userId): void {
+                /** @var Builder<Report> $builder */
+                $builder->where(function (Builder $builder) use ($userId): void {
+                    /** @var Builder<Report> $builder */
+                    $builder->where('visibility', ReportVisibility::Private->value)
+                        ->where('user_id', $userId);
+                });
+                if ($canViewOrganizationReports) {
+                    $builder->orWhere('visibility', ReportVisibility::Organization->value);
+                }
+            })
             ->paginate(config('app.pagination_per_page_default'));
 
         return new ReportCollection($reports);
@@ -73,7 +113,7 @@ class ReportController extends Controller
      */
     public function show(Organization $organization, Report $report): DetailedReportResource
     {
-        $this->checkPermission($organization, 'reports:view', $report);
+        $this->checkReportPermission($organization, $report, 'view');
 
         return new DetailedReportResource($report);
     }
@@ -89,14 +129,27 @@ class ReportController extends Controller
      */
     public function store(Organization $organization, ReportStoreRequest $request, TimezoneService $timezoneService, ReportService $reportService): DetailedReportResource
     {
-        $this->checkPermission($organization, 'reports:create');
-        $this->checkCanExposeOrganizationData($organization);
+        $canCreateOrganizationReports = $this->hasPermission($organization, 'reports:create');
+        if (! $canCreateOrganizationReports) {
+            $this->checkPermission($organization, 'reports:create:own');
+        }
+        $visibility = $request->getVisibility();
+        $isPublic = $request->getIsPublic();
+        if (! $canCreateOrganizationReports && ($visibility !== ReportVisibility::Private || $isPublic)) {
+            // Members that can only create their own reports, can only create private reports
+            throw new AuthorizationException;
+        }
+        if ($visibility === ReportVisibility::Organization || $isPublic) {
+            $this->checkCanExposeOrganizationData($organization);
+        }
         $user = $this->user();
+        $canViewAllTimeEntries = $this->hasPermission($organization, 'time-entries:view:all');
 
         $report = new Report;
         $report->name = $request->getName();
         $report->description = $request->getDescription();
-        $isPublic = $request->getIsPublic();
+        $report->visibility = $visibility;
+        $report->user()->associate($user);
         $report->is_public = $isPublic;
         $properties = new ReportPropertiesDto;
         $properties->group = $request->getPropertyGroup();
@@ -105,7 +158,8 @@ class ReportController extends Controller
         $properties->start = $request->getPropertyStart();
         $properties->end = $request->getPropertyEnd();
         $properties->active = $request->getPropertyActive();
-        $properties->setMemberIds($request->input('properties.member_ids', null));
+        // Members that can only see their own time entries, can only create reports about their own time entries
+        $properties->setMemberIds($canViewAllTimeEntries ? $request->input('properties.member_ids', null) : [$this->member($organization)->getKey()]);
         $properties->billable = $request->getPropertyBillable();
         $properties->setClientIds($request->input('properties.client_ids', null));
         $properties->setProjectIds($request->input('properties.project_ids', null));
@@ -149,9 +203,22 @@ class ReportController extends Controller
      */
     public function update(Organization $organization, Report $report, ReportUpdateRequest $request, ReportService $reportService): DetailedReportResource
     {
-        $this->checkPermission($organization, 'reports:update', $report);
-        $this->checkCanExposeOrganizationData($organization);
+        $this->checkReportPermission($organization, $report, 'update');
+        $canManageOrganizationReports = $this->hasPermission($organization, 'reports:update');
+        $visibility = $request->getVisibility() ?? $report->visibility;
+        $isPublic = $request->has('is_public') ? $request->getIsPublic() : $report->is_public;
+        if (! $canManageOrganizationReports && ($visibility !== ReportVisibility::Private || $isPublic)) {
+            throw new AuthorizationException;
+        }
+        if ($visibility === ReportVisibility::Private && $report->user_id !== $this->user()->getKey()) {
+            // Only the creator can make a report private, otherwise nobody could see it anymore
+            throw new AuthorizationException;
+        }
+        if ($visibility === ReportVisibility::Organization || $isPublic) {
+            $this->checkCanExposeOrganizationData($organization);
+        }
 
+        $report->visibility = $visibility;
         if ($request->has('name')) {
             $report->name = $request->getName();
         }
@@ -186,7 +253,7 @@ class ReportController extends Controller
      */
     public function destroy(Organization $organization, Report $report): JsonResponse
     {
-        $this->checkPermission($organization, 'reports:delete', $report);
+        $this->checkReportPermission($organization, $report, 'delete');
 
         $report->delete();
 

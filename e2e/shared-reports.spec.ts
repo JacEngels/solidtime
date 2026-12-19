@@ -139,8 +139,8 @@ test('test that a shared report can be edited to toggle public/private and then 
         .click();
     await page.getByRole('menuitem', { name: /^Edit Report/ }).click();
 
-    // Uncheck public and save
-    await page.getByLabel('Public').click();
+    // Make it visible for the organization only (no public link) and save
+    await page.getByRole('dialog').getByRole('tab', { name: 'Organization' }).click();
     await Promise.all([
         page.waitForResponse(
             (response) =>
@@ -151,8 +151,8 @@ test('test that a shared report can be edited to toggle public/private and then 
         page.getByRole('button', { name: 'Update Report' }).click(),
     ]);
 
-    // Verify status changed to private
-    await expect(page.getByText('Private')).toBeVisible();
+    // Verify the public link is gone
+    await expect(page.getByTestId('report_table').getByText('Organization')).toBeVisible();
     await expect(page.getByText('--')).toBeVisible();
 
     // Delete the report
@@ -549,8 +549,8 @@ test('test that editing a report to make it public with expiration date works', 
     await page.getByRole('button', { name: 'Save Report' }).click();
     await page.getByLabel('Name').fill(reportName);
 
-    // Uncheck "Public" to create a private report
-    await page.getByLabel('Public').click();
+    // Create a report that is only visible for the organization (no public link)
+    await page.getByRole('dialog').getByRole('tab', { name: 'Organization' }).click();
 
     await Promise.all([
         page.waitForResponse(
@@ -565,7 +565,7 @@ test('test that editing a report to make it public with expiration date works', 
     // Go to shared reports and edit
     await goToReportingShared(page);
     await expect(page.getByText(reportName)).toBeVisible();
-    await expect(page.getByText('Private')).toBeVisible();
+    await expect(page.getByTestId('report_table').getByText('Organization')).toBeVisible();
 
     // Click more options and edit
     await page
@@ -573,8 +573,8 @@ test('test that editing a report to make it public with expiration date works', 
         .click();
     await page.getByRole('menuitem', { name: /^Edit Report/ }).click();
 
-    // Check "Public" to make it public - this should show the date picker
-    await page.getByLabel('Public').click();
+    // Make it public - this should show the date picker
+    await page.getByRole('dialog').getByRole('tab', { name: 'Public' }).click();
 
     // The date picker should now be visible
     const datePicker = page
@@ -952,4 +952,95 @@ test('test that shared report displays cost column correctly aligned with data r
     // (once for the data row, once for the total) beyond just the header
     const costValues = table.getByText(/100/);
     await expect(costValues).toHaveCount(2);
+});
+
+test('test that a private report can be saved and opened inside the app with its filters', async ({
+    page,
+    ctx,
+}) => {
+    const projectName = 'PrivateProject ' + Math.floor(Math.random() * 10000);
+    const otherProjectName = 'OtherProject ' + Math.floor(Math.random() * 10000);
+    const reportName = 'PrivateReport ' + Math.floor(Math.random() * 10000);
+
+    const project = await createProjectViaApi(ctx, { name: projectName });
+    const otherProject = await createProjectViaApi(ctx, { name: otherProjectName });
+    await createTimeEntryViaApi(ctx, {
+        description: 'Private entry',
+        duration: '1h',
+        projectId: project.id,
+    });
+    await createTimeEntryViaApi(ctx, {
+        description: 'Other entry',
+        duration: '1h',
+        projectId: otherProject.id,
+    });
+
+    // Save a private report filtered on one project via the API
+    const response = await ctx.request.post(
+        `${PLAYWRIGHT_BASE_URL}/api/v1/organizations/${ctx.orgId}/reports`,
+        {
+            data: {
+                name: reportName,
+                is_public: false,
+                visibility: 'private',
+                properties: {
+                    start: dayjs().utc().subtract(7, 'day').startOf('day').format(),
+                    end: dayjs().utc().add(1, 'day').endOf('day').format(),
+                    group: 'project',
+                    sub_group: 'task',
+                    history_group: 'day',
+                    project_ids: [project.id],
+                },
+            },
+        }
+    );
+    expect(response.status()).toBe(201);
+
+    await goToReportingShared(page);
+    const table = page.getByTestId('report_table');
+    await expect(table.getByText(reportName)).toBeVisible();
+    await expect(table.getByText('Private', { exact: true })).toBeVisible();
+
+    // Open the report inside the app: the filters of the report are applied
+    await table.getByRole('link', { name: reportName }).click();
+    await expect(page.getByTestId('opened_report_name')).toContainText(reportName);
+    const reportingView = page.getByTestId('reporting_view');
+    await expect(reportingView.getByText(projectName)).toBeVisible();
+    await expect(reportingView.getByText(otherProjectName)).not.toBeVisible();
+});
+
+test('test that a report can be created as private from the save report modal', async ({
+    page,
+    ctx,
+}) => {
+    const projectName = 'PrivModalProject ' + Math.floor(Math.random() * 10000);
+    const reportName = 'PrivModalReport ' + Math.floor(Math.random() * 10000);
+    const project = await createProjectViaApi(ctx, { name: projectName });
+    await createTimeEntryViaApi(ctx, {
+        description: 'Entry',
+        duration: '1h',
+        projectId: project.id,
+    });
+
+    await goToReporting(page);
+    await expect(page.getByTestId('reporting_view').getByText(projectName)).toBeVisible();
+
+    await page.getByRole('button', { name: 'Save Report' }).click();
+    await page.getByLabel('Name').fill(reportName);
+    await page.getByRole('dialog').getByRole('tab', { name: 'Private' }).click();
+    await expect(page.getByRole('dialog').getByText('Only visible for you.')).toBeVisible();
+
+    const [response] = await Promise.all([
+        page.waitForResponse(
+            (response) =>
+                response.url().includes('/reports') &&
+                response.request().method() === 'POST' &&
+                response.status() === 201
+        ),
+        page.getByRole('dialog').getByRole('button', { name: 'Create Report' }).click(),
+    ]);
+    const body = await response.json();
+    expect(body.data.visibility).toBe('private');
+    expect(body.data.is_public).toBe(false);
+    expect(body.data.shareable_link).toBeNull();
 });

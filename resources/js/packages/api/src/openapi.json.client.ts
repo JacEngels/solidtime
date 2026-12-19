@@ -614,6 +614,7 @@ const GoalUpdateRequest = z
     })
     .partial()
     .passthrough();
+const ReportVisibility = z.enum(['private', 'organization']);
 const ReportResource = z
     .object({
         id: z.string(),
@@ -622,6 +623,8 @@ const ReportResource = z
         is_public: z.boolean(),
         public_until: z.union([z.string(), z.null()]),
         shareable_link: z.union([z.string(), z.null()]),
+        visibility: ReportVisibility,
+        user_id: z.union([z.string(), z.null()]),
         created_at: z.string(),
         updated_at: z.string(),
     })
@@ -648,6 +651,7 @@ const ReportStoreRequest = z
         description: z.union([z.string(), z.null()]).optional(),
         is_public: z.boolean(),
         public_until: z.union([z.string(), z.null()]).optional(),
+        visibility: z.union([ReportVisibility, z.null()]).optional(),
         properties: z
             .object({
                 start: z.string(),
@@ -679,6 +683,8 @@ const DetailedReportResource = z
         is_public: z.boolean(),
         public_until: z.union([z.string(), z.null()]),
         shareable_link: z.union([z.string(), z.null()]),
+        visibility: ReportVisibility,
+        user_id: z.union([z.string(), z.null()]),
         properties: z
             .object({
                 group: z.string(),
@@ -709,6 +715,7 @@ const ReportUpdateRequest = z
         description: z.union([z.string(), z.null()]),
         is_public: z.boolean(),
         public_until: z.union([z.string(), z.null()]),
+        visibility: ReportVisibility,
     })
     .partial()
     .passthrough();

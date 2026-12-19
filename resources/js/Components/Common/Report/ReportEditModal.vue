@@ -7,12 +7,14 @@ import PrimaryButton from '../../../packages/ui/src/Buttons/PrimaryButton.vue';
 import { Field, FieldLabel } from '@/packages/ui/src/field';
 import type { UpdateReportBody } from '@/packages/api/src';
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
-import { getCurrentOrganizationId } from '@/utils/useUser';
+import { getCurrentOrganizationId, getCurrentUserId } from '@/utils/useUser';
 import { api } from '@/packages/api/src';
 import { Checkbox } from '@/packages/ui/src';
 import DatePicker from '@/packages/ui/src/Input/DatePicker.vue';
 import { useNotificationsStore } from '@/utils/notification';
 import type { Report } from '@/packages/api/src';
+import ReportVisibilityField from '@/Components/Common/Report/ReportVisibilityField.vue';
+import { canCreateOrganizationReports } from '@/utils/permissions';
 import { getDayJsInstance, getLocalizedDayJs } from '@/packages/ui/src/utils/time';
 
 const show = defineModel('show', { default: false });
@@ -43,22 +45,32 @@ const props = defineProps<{
     originalReport: Report;
 }>();
 
-const report = ref<UpdateReportBody>({
-    name: props.originalReport.name,
-    description: props.originalReport.description,
-    is_public: props.originalReport.is_public,
-    public_until: props.originalReport.public_until,
-});
+function reportFormValues(original: Report) {
+    return {
+        name: original.name,
+        description: original.description,
+        visibility: original.visibility,
+        is_public: original.is_public,
+        public_until: original.public_until,
+    };
+}
+
+const report = ref<UpdateReportBody & Required<Pick<UpdateReportBody, 'visibility' | 'is_public'>>>(
+    reportFormValues(props.originalReport)
+);
+
+// Only the creator can make a report private (otherwise nobody could see it anymore)
+const canChangeVisibility = computed(
+    () =>
+        canCreateOrganizationReports() &&
+        (props.originalReport.visibility === 'private' ||
+            props.originalReport.user_id === getCurrentUserId())
+);
 
 watch(
     () => props.originalReport,
     () => {
-        report.value = {
-            name: props.originalReport.name,
-            description: props.originalReport.description,
-            is_public: props.originalReport.is_public,
-            public_until: props.originalReport.public_until,
-        };
+        report.value = reportFormValues(props.originalReport);
     }
 );
 
@@ -82,13 +94,6 @@ async function submit() {
         'Success',
         'Error',
         () => {
-            report.value = {
-                name: '',
-                description: '',
-                is_public: false,
-                public_until: null,
-                properties: {},
-            };
             show.value = false;
         }
     );
@@ -99,7 +104,7 @@ async function submit() {
     <DialogModal closeable :show="show" @close="show = false" @submit="submit">
         <template #title>
             <div class="flex space-x-2">
-                <span> Create Report </span>
+                <span> Edit Report </span>
             </div>
         </template>
 
@@ -116,18 +121,19 @@ async function submit() {
                         v-model="report.description"
                         class="w-full"></TextInput>
                 </Field>
-                <Field>
-                    <FieldLabel>Visibility</FieldLabel>
-                    <div class="flex items-center space-x-12">
-                        <Field orientation="horizontal" class="px-2 py-3">
-                            <Checkbox id="is_public" v-model:checked="report.is_public"></Checkbox>
-                            <FieldLabel for="is_public">Public</FieldLabel>
-                        </Field>
-                        <Field v-if="report.is_public" orientation="horizontal">
-                            <FieldLabel for="public_until">Expires at</FieldLabel>
-                            <DatePicker v-model="localPublicUntil" clearable></DatePicker>
-                        </Field>
-                    </div>
+                <ReportVisibilityField
+                    v-if="canChangeVisibility"
+                    v-model:visibility="report.visibility"
+                    v-model:is-public="report.is_public" />
+                <Field
+                    v-else-if="originalReport.visibility === 'organization'"
+                    orientation="horizontal">
+                    <Checkbox id="is_public" v-model:checked="report.is_public"></Checkbox>
+                    <FieldLabel for="is_public">Public (shareable link)</FieldLabel>
+                </Field>
+                <Field v-if="report.is_public" orientation="horizontal">
+                    <FieldLabel for="public_until">Expires at</FieldLabel>
+                    <DatePicker v-model="localPublicUntil" clearable></DatePicker>
                 </Field>
             </div>
         </template>

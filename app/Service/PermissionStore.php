@@ -272,6 +272,11 @@ class PermissionStore
                 'goals:create:own',
                 'goals:update:own',
                 'goals:delete:own',
+                // Private reports about their own time entries
+                'reports:view:own',
+                'reports:create:own',
+                'reports:update:own',
+                'reports:delete:own',
             ],
             'description' => 'Employees have the ability to read, create, and update their own time entries, they can see the projects that they are members of and the clients they are assigned to.',
         ],
