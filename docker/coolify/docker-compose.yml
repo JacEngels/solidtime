@@ -5,7 +5,8 @@
 # In Coolify:
 # - Build pack: Docker Compose, compose file: /docker/coolify/docker-compose.yml
 # - Set the domain on the "app" service (port 8000)
-# - Fill in the required variables (APP_URL, APP_KEY, PASSPORT_*, MAIL_*) in the Environment Variables tab
+# - Fill in the required variables (APP_URL, APP_KEY, PASSPORT_*, MAIL_*) in the Environment Variables tab.
+#   APP_URL is the public URL without port (e.g. https://solidtime.example.com); use TRUSTED_HOSTS for extra hostnames.
 
 x-solidtime-image: &solidtime-image
   build:
@@ -26,6 +27,9 @@ x-solidtime-env: &solidtime-env
   APP_ENV: "production"
   APP_DEBUG: "false"
   APP_URL: "${APP_URL:?}"
+  # Extra hostnames besides the APP_URL host (comma separated, "*.example.com" for subdomains).
+  # Requests on any other host are rejected with "This hostname is not configured for this instance".
+  TRUSTED_HOSTS: "${TRUSTED_HOSTS:-}"
   APP_FORCE_HTTPS: "true"
   TRUSTED_PROXIES: "0.0.0.0/0,2000:0:0:0:0:0:0:0/3"
   APP_KEY: "${APP_KEY:?}"

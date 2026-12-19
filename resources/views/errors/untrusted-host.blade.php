@@ -41,7 +41,7 @@
     <div class="card">
         <h1>Untrusted host</h1>
         <p>
-            This hostname is not configured for this instance. Set
+            This hostname @if($host)(<code>{{ $host }}</code>) @endif is not configured for this instance. Set
             <code>APP_URL</code>, or add the host to <code>TRUSTED_HOSTS</code>.
         </p>
     </div>
