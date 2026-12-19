@@ -5,6 +5,7 @@ import OrganizationSwitcher from '@/Components/OrganizationSwitcher.vue';
 import CurrentSidebarTimer from '@/Components/CurrentSidebarTimer.vue';
 import {
     CalendarIcon,
+    ComputerDesktopIcon,
     ChartBarIcon,
     ClockIcon,
     Cog6ToothIcon,
@@ -212,6 +213,11 @@ const page = usePage<{
                                 :icon="TableCellsIcon"
                                 :current="route().current('timesheet')"
                                 :href="route('timesheet')"></NavigationSidebarItem>
+                            <NavigationSidebarItem
+                                title="Activity"
+                                :icon="ComputerDesktopIcon"
+                                :current="route().current('activity')"
+                                :href="route('activity')"></NavigationSidebarItem>
                             <NavigationSidebarItem
                                 title="Reporting"
                                 :icon="ChartBarIcon"

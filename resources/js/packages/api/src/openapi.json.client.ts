@@ -6279,6 +6279,173 @@ Please note that the access token is only shown in this response and cannot be r
     },
 ]);
 
+const ActivitySettingsResource = z
+    .object({
+        enabled: z.boolean(),
+        retention_days: z.number().int(),
+        excluded_apps: z.array(z.string()),
+        excluded_domains: z.array(z.string()),
+    })
+    .passthrough();
+const ActivityDeviceResource = z
+    .object({
+        id: z.string(),
+        name: z.string(),
+        platform: z.union([z.string(), z.null()]),
+        last_seen_at: z.union([z.string(), z.null()]),
+    })
+    .passthrough();
+const ActivityResource = z
+    .object({
+        id: z.string(),
+        device_id: z.string(),
+        start: z.string(),
+        end: z.string(),
+        app_name: z.string(),
+        window_title: z.union([z.string(), z.null()]),
+        url: z.union([z.string(), z.null()]),
+        domain: z.union([z.string(), z.null()]),
+    })
+    .passthrough();
+const ActivityIdlePeriodResource = z
+    .object({
+        id: z.string(),
+        device_id: z.string(),
+        start: z.string(),
+        end: z.string(),
+    })
+    .passthrough();
+const ActivitySettingsUpdateRequest = z
+    .object({
+        enabled: z.boolean(),
+        retention_days: z.number().int().gte(1).lte(365),
+        excluded_apps: z.array(z.union([z.string(), z.null()])),
+        excluded_domains: z.array(z.union([z.string(), z.null()])),
+    })
+    .partial()
+    .passthrough();
+
+const activityErrors = [
+    {
+        status: 401,
+        description: `Unauthenticated`,
+        schema: z.object({ message: z.string() }).passthrough(),
+    },
+    {
+        status: 403,
+        description: `Authorization error`,
+        schema: z.object({ message: z.string() }).passthrough(),
+    },
+    {
+        status: 422,
+        description: `Validation error`,
+        schema: z
+            .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+            .passthrough(),
+    },
+] as const;
+
+const endpoints5 = makeApi([
+    {
+        method: 'get',
+        path: '/v1/users/me/activity-settings',
+        alias: 'getMyActivitySettings',
+        requestFormat: 'json',
+        response: z.object({ data: ActivitySettingsResource }).passthrough(),
+        errors: [...activityErrors],
+    },
+    {
+        method: 'put',
+        path: '/v1/users/me/activity-settings',
+        alias: 'updateMyActivitySettings',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: ActivitySettingsUpdateRequest,
+            },
+        ],
+        response: z.object({ data: ActivitySettingsResource }).passthrough(),
+        errors: [...activityErrors],
+    },
+    {
+        method: 'get',
+        path: '/v1/users/me/activities',
+        alias: 'getMyActivities',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'start',
+                type: 'Query',
+                schema: z.string(),
+            },
+            {
+                name: 'end',
+                type: 'Query',
+                schema: z.string(),
+            },
+            {
+                name: 'device_ids',
+                type: 'Query',
+                schema: z.array(z.string()).optional(),
+            },
+        ],
+        response: z
+            .object({
+                data: z
+                    .object({
+                        activities: z.array(ActivityResource),
+                        idle_periods: z.array(ActivityIdlePeriodResource),
+                        devices: z.array(ActivityDeviceResource),
+                    })
+                    .passthrough(),
+            })
+            .passthrough(),
+        errors: [...activityErrors],
+    },
+    {
+        method: 'delete',
+        path: '/v1/users/me/activities',
+        alias: 'deleteMyActivities',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: z.object({ start: z.string(), end: z.string() }).partial().passthrough(),
+            },
+        ],
+        response: z
+            .object({ data: z.object({ deleted: z.number().int() }).passthrough() })
+            .passthrough(),
+        errors: [...activityErrors],
+    },
+    {
+        method: 'get',
+        path: '/v1/users/me/activity-devices',
+        alias: 'getMyActivityDevices',
+        requestFormat: 'json',
+        response: z.object({ data: z.array(ActivityDeviceResource) }).passthrough(),
+        errors: [...activityErrors],
+    },
+    {
+        method: 'delete',
+        path: '/v1/users/me/activity-devices/:device',
+        alias: 'deleteMyActivityDevice',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'device',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.void(),
+        errors: [...activityErrors],
+    },
+]);
+
 // Split into chunks: one makeApi call for every endpoint has a type too large for
 // TypeScript to write into the package's declarations
 type Endpoints = [
@@ -6286,8 +6453,15 @@ type Endpoints = [
     ...typeof endpoints2,
     ...typeof endpoints3,
     ...typeof endpoints4,
+    ...typeof endpoints5,
 ];
-const endpoints: Endpoints = [...endpoints1, ...endpoints2, ...endpoints3, ...endpoints4];
+const endpoints: Endpoints = [
+    ...endpoints1,
+    ...endpoints2,
+    ...endpoints3,
+    ...endpoints4,
+    ...endpoints5,
+];
 
 export const api: ZodiosInstance<Endpoints> = new Zodios<Endpoints>('/api', endpoints);
 
