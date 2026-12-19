@@ -8,7 +8,8 @@ import {
     createProjectViaApi,
     createPublicProjectViaApi,
 } from './utils/api';
-import { clearTableState, getTableRowNames } from './utils/table';
+import { clearTableState, getSeededRowOrder, getTableRowNames } from './utils/table';
+import type { TestContext } from '../playwright/fixtures';
 
 async function goToClientsOverview(page: Page) {
     await page.goto(PLAYWRIGHT_BASE_URL + '/clients');
@@ -483,4 +484,141 @@ test.describe('Clients Pagination', () => {
         await expect(page.getByText(prefix + '15')).toBeVisible();
         await expect(page.getByText(prefix + '00')).not.toBeVisible();
     });
+});
+
+test('test that a custom field can be added from the create client modal and is saved on the client', async ({
+    page,
+}) => {
+    const newClientName = 'New Client ' + Math.floor(1 + Math.random() * 10000);
+    await goToClientsOverview(page);
+    await page.getByRole('button', { name: 'Create Client' }).click();
+    await page.getByPlaceholder('Client Name').fill(newClientName);
+
+    await page.getByRole('button', { name: 'Add field' }).click();
+    await page.getByLabel('New field name').fill('Debtor number');
+    await Promise.all([
+        page.getByRole('button', { name: 'Add', exact: true }).click(),
+        page.waitForResponse(
+            async (response) =>
+                response.url().includes('/custom-fields') &&
+                response.request().method() === 'POST' &&
+                response.status() === 201 &&
+                (await response.json()).data.key === 'debtor_number'
+        ),
+    ]);
+
+    await page.getByLabel('Debtor number').fill('D-1001');
+    await Promise.all([
+        page.getByRole('button', { name: 'Create Client' }).click(),
+        page.waitForResponse(
+            async (response) =>
+                response.url().includes('/clients') &&
+                response.request().method() === 'POST' &&
+                response.status() === 201 &&
+                (await response.json()).data.custom_fields.debtor_number === 'D-1001'
+        ),
+    ]);
+    await expect(page.getByTestId('client_table')).toContainText(newClientName);
+});
+
+async function createClientCustomFieldViaApi(
+    ctx: TestContext,
+    data: { key: string; name: string; show_in_table: boolean }
+) {
+    const response = await ctx.request.post(
+        `${PLAYWRIGHT_BASE_URL}/api/v1/organizations/${ctx.orgId}/custom-fields`,
+        { data: { entity_type: 'client', ...data } }
+    );
+    expect(response.status()).toBe(201);
+}
+
+async function createClientWithCustomFieldsViaApi(
+    ctx: TestContext,
+    name: string,
+    customFields: Record<string, string>
+) {
+    const response = await ctx.request.post(
+        `${PLAYWRIGHT_BASE_URL}/api/v1/organizations/${ctx.orgId}/clients`,
+        { data: { name, custom_fields: customFields } }
+    );
+    expect(response.status()).toBe(201);
+}
+
+test('test that a custom field shown as column can be used to sort the clients', async ({
+    page,
+    ctx,
+}) => {
+    await createClientCustomFieldViaApi(ctx, {
+        key: 'debtor_number',
+        name: 'Debtor number',
+        show_in_table: true,
+    });
+    await createClientWithCustomFieldsViaApi(ctx, 'AAA DebtorSort', { debtor_number: 'D-300' });
+    await createClientWithCustomFieldsViaApi(ctx, 'BBB DebtorSort', { debtor_number: 'D-100' });
+    await createClientWithCustomFieldsViaApi(ctx, 'CCC DebtorSort', { debtor_number: 'D-200' });
+    const seeded = ['AAA DebtorSort', 'BBB DebtorSort', 'CCC DebtorSort'];
+
+    await goToClientsOverview(page);
+    await clearTableState(page, 'client-table-state');
+    await page.reload();
+
+    const table = page.getByTestId('client_table');
+    await expect(table.getByText('Debtor number')).toBeVisible();
+    await expect(table.getByTestId('client_custom_field_debtor_number').first()).toBeVisible();
+    expect(await getSeededRowOrder(table, seeded)).toEqual(seeded);
+
+    await table.getByText('Debtor number').click(); // asc
+    await expect
+        .poll(() => getSeededRowOrder(table, seeded))
+        .toEqual(['BBB DebtorSort', 'CCC DebtorSort', 'AAA DebtorSort']);
+
+    await table.getByText('Debtor number').click(); // desc
+    await expect
+        .poll(() => getSeededRowOrder(table, seeded))
+        .toEqual(['AAA DebtorSort', 'CCC DebtorSort', 'BBB DebtorSort']);
+});
+
+test('test that a custom field that is not shown as column is shown next to the client name', async ({
+    page,
+    ctx,
+}) => {
+    await createClientCustomFieldViaApi(ctx, {
+        key: 'debtor_number',
+        name: 'Debtor number',
+        show_in_table: false,
+    });
+    await createClientWithCustomFieldsViaApi(ctx, 'Inline Field Client', {
+        debtor_number: 'D-555',
+    });
+
+    await goToClientsOverview(page);
+    const table = page.getByTestId('client_table');
+    await expect(table).toContainText('Debtor number: D-555');
+    await expect(table.getByTestId('client_custom_field_debtor_number')).toHaveCount(0);
+});
+
+test('test that clients can be found by a custom field value in the command palette', async ({
+    page,
+    ctx,
+}) => {
+    await createClientCustomFieldViaApi(ctx, {
+        key: 'debtor_number',
+        name: 'Debtor number',
+        show_in_table: false,
+    });
+    await createClientWithCustomFieldsViaApi(ctx, 'Palette Search Client', {
+        debtor_number: 'DEB-98765',
+    });
+
+    await page.goto(PLAYWRIGHT_BASE_URL + '/dashboard');
+    await page.getByTestId('command_palette_button').click();
+    await expect(page.locator('[role="dialog"]')).toBeVisible();
+    await page.locator('[role="dialog"] input').fill('98765');
+
+    const result = page.getByRole('option', {
+        name: /Palette Search Client \(Debtor number: DEB-98765\)/,
+    });
+    await expect(result).toBeVisible();
+    await result.click();
+    await expect(page).toHaveURL(/\/clients$/, { timeout: 10000 });
 });

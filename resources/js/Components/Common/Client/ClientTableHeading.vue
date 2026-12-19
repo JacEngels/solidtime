@@ -2,8 +2,10 @@
 import TableHeading from '@/Components/Common/TableHeading.vue';
 import SortableTableHeaderCell from '@/Components/Common/SortableTableHeaderCell.vue';
 import type { SortColumn, SortDirection } from '@/Components/Common/Client/ClientTable.vue';
+import type { CustomField } from '@/packages/api/src';
 
 const props = defineProps<{
+    customFields: CustomField[];
     sortColumn: SortColumn;
     sortDirection: SortDirection;
     descFirstColumns: ReadonlySet<SortColumn>;
@@ -22,6 +24,16 @@ defineEmits<{
             v-bind="props"
             @sort="$emit('sort', $event)">
             Name
+        </SortableTableHeaderCell>
+        <SortableTableHeaderCell
+            v-for="field in props.customFields"
+            :key="field.id"
+            :column="`custom_field:${field.key}` as SortColumn"
+            :sort-column="props.sortColumn"
+            :sort-direction="props.sortDirection"
+            :desc-first-columns="props.descFirstColumns"
+            @sort="$emit('sort', $event)">
+            {{ field.name }}
         </SortableTableHeaderCell>
         <SortableTableHeaderCell
             column="projects_count"

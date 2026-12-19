@@ -36,6 +36,10 @@ class CustomFieldUpdateRequest extends BaseFormRequest
             'is_unique' => [
                 'boolean',
             ],
+            // Whether the field is shown as a (sortable) column in the table of the entity
+            'show_in_table' => [
+                'boolean',
+            ],
         ];
     }
 

@@ -24,6 +24,7 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property string $key
  * @property string $name
  * @property bool $is_unique
+ * @property bool $show_in_table
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Organization $organization
@@ -49,6 +50,7 @@ class CustomField extends Model implements AuditableContract
         'key' => 'string',
         'name' => 'string',
         'is_unique' => 'bool',
+        'show_in_table' => 'bool',
     ];
 
     /**

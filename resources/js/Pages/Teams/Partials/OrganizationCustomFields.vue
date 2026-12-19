@@ -18,12 +18,21 @@ const { customFields } = useCustomFieldsQuery('client');
 const { createCustomField, updateCustomField, deleteCustomField } = useCustomFieldsStore();
 
 // Editable copies of the existing fields, keyed by id
-const drafts = ref<Record<string, { name: string; is_unique: boolean }>>({});
+const drafts = ref<Record<string, { name: string; is_unique: boolean; show_in_table: boolean }>>(
+    {}
+);
 watch(
     customFields,
     (fields) => {
         drafts.value = Object.fromEntries(
-            fields.map((field) => [field.id, { name: field.name, is_unique: field.is_unique }])
+            fields.map((field) => [
+                field.id,
+                {
+                    name: field.name,
+                    is_unique: field.is_unique,
+                    show_in_table: field.show_in_table,
+                },
+            ])
         );
     },
     { immediate: true }
@@ -32,7 +41,10 @@ watch(
 function isChanged(field: CustomField) {
     const draft = drafts.value[field.id];
     return (
-        draft !== undefined && (draft.name !== field.name || draft.is_unique !== field.is_unique)
+        draft !== undefined &&
+        (draft.name !== field.name ||
+            draft.is_unique !== field.is_unique ||
+            draft.show_in_table !== field.show_in_table)
     );
 }
 
@@ -51,7 +63,7 @@ async function remove(field: CustomField) {
     }
 }
 
-const newField = ref({ name: '', key: '', is_unique: false });
+const newField = ref({ name: '', key: '', is_unique: false, show_in_table: false });
 const keyEdited = ref(false);
 watch(
     () => newField.value.name,
@@ -71,9 +83,10 @@ async function add() {
         name: newField.value.name.trim(),
         key: newField.value.key,
         is_unique: newField.value.is_unique,
+        show_in_table: newField.value.show_in_table,
     });
     if (response) {
-        newField.value = { name: '', key: '', is_unique: false };
+        newField.value = { name: '', key: '', is_unique: false, show_in_table: false };
         keyEdited.value = false;
     }
 }
@@ -109,6 +122,12 @@ async function add() {
                             :id="`custom_field_unique_${field.id}`"
                             v-model:checked="drafts[field.id]!.is_unique" />
                         <FieldLabel :for="`custom_field_unique_${field.id}`">Unique</FieldLabel>
+                    </Field>
+                    <Field v-if="drafts[field.id]" orientation="horizontal" class="w-auto">
+                        <Checkbox
+                            :id="`custom_field_column_${field.id}`"
+                            v-model:checked="drafts[field.id]!.show_in_table" />
+                        <FieldLabel :for="`custom_field_column_${field.id}`">Column</FieldLabel>
                     </Field>
                     <SecondaryButton
                         size="small"
@@ -154,6 +173,14 @@ async function add() {
                     <Checkbox id="newCustomFieldUnique" v-model:checked="newField.is_unique" />
                     <FieldLabel for="newCustomFieldUnique"
                         >Unique (a value can only be used by one client)</FieldLabel
+                    >
+                </Field>
+                <Field orientation="horizontal">
+                    <Checkbox
+                        id="newCustomFieldShowInTable"
+                        v-model:checked="newField.show_in_table" />
+                    <FieldLabel for="newCustomFieldShowInTable"
+                        >Show as a sortable column in the clients table</FieldLabel
                     >
                 </Field>
             </div>

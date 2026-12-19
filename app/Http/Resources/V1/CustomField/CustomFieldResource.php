@@ -31,6 +31,8 @@ class CustomFieldResource extends BaseResource
             'name' => $this->resource->name,
             /** Whether a value may only be used once per organization */
             'is_unique' => $this->resource->is_unique,
+            /** Whether the field is shown as a (sortable) column in the table of the entity */
+            'show_in_table' => $this->resource->show_in_table,
             /** When the custom field was created */
             'created_at' => $this->formatDateTime($this->resource->created_at),
             /** When the custom field was last updated */

@@ -27,6 +27,7 @@ import { fetchCanCreateMoreGoals } from '@/utils/useGoalsQuery';
 import { useTimeEntriesInfiniteQuery } from '@/utils/useTimeEntriesInfiniteQuery';
 import { useProjectsQuery } from '@/utils/useProjectsQuery';
 import { useClientsQuery } from '@/utils/useClientsQuery';
+import { useCustomFieldsQuery } from '@/utils/useCustomFields';
 import { useTasksQuery } from '@/utils/useTasksQuery';
 import { useTagsQuery } from '@/utils/useTagsQuery';
 import { useMembersQuery } from '@/utils/useMembersQuery';
@@ -115,6 +116,7 @@ export function useCommandPalette() {
     const timeEntriesQuery = useTimeEntriesInfiniteQuery();
     const { projects } = useProjectsQuery();
     const { clients } = useClientsQuery();
+    const { customFields: clientCustomFields } = useCustomFieldsQuery('client');
     const { tasks } = useTasksQuery();
     const { tags } = useTagsQuery();
     const { members } = useMembersQuery();
@@ -421,14 +423,34 @@ export function useCommandPalette() {
         }
 
         if (canViewClients()) {
+            // Clients match on their name or on the value of one of their custom fields (e.g. a debtor number)
             const matching = clients.value
-                .filter((c: Client) => c.name.toLowerCase().includes(query))
+                .map((c: Client) => {
+                    if (c.name.toLowerCase().includes(query)) {
+                        return { client: c, matchedField: null };
+                    }
+                    const field = clientCustomFields.value.find((f) =>
+                        (c.custom_fields?.[f.key] ?? '').toLowerCase().includes(query)
+                    );
+                    return field
+                        ? {
+                              client: c,
+                              matchedField: { name: field.name, value: c.custom_fields[field.key] },
+                          }
+                        : null;
+                })
+                .filter((match) => match !== null)
                 .slice(0, maxPerType)
-                .map((c: Client): EntitySearchResult => ({
+                .map(({ client: c, matchedField }): EntitySearchResult => ({
                     id: `entity-client-${c.id}`,
-                    label: c.name,
+                    label: matchedField
+                        ? `${c.name} (${matchedField.name}: ${matchedField.value})`
+                        : c.name,
                     icon: ENTITY_ICONS.client,
-                    keywords: ['client'],
+                    keywords: [
+                        'client',
+                        ...Object.values(c.custom_fields ?? {}).filter((v) => !!v),
+                    ],
                     action: () => {
                         closePaletteAfterAction();
                         router.visit(route('clients'));

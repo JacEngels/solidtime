@@ -26,6 +26,7 @@ class CustomFieldFactory extends Factory
             'key' => $this->faker->unique()->regexify('[a-z]{6}_[a-z]{4}'),
             'name' => $this->faker->words(2, true),
             'is_unique' => false,
+            'show_in_table' => false,
             'organization_id' => Organization::factory(),
         ];
     }
