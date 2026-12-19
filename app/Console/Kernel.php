@@ -52,6 +52,11 @@ class Kernel extends ConsoleKernel
             ->when(fn (): bool => config('scheduling.tasks.export_prune'))
             ->everyFiveMinutes();
 
+        $schedule->command('activity:prune')
+            ->when(fn (): bool => config('scheduling.tasks.activity_prune'))
+            ->dailyAt('03:30')
+            ->onOneServer();
+
         $schedule->command('self-host:database-consistency')
             ->when(fn (): bool => config('scheduling.tasks.self_hosting_database_consistency'))
             ->everySixHours();
