@@ -1,13 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import axios from 'axios';
-import { computed, type Ref } from 'vue';
+import { computed, ref, type Ref } from 'vue';
 import {
     api,
     type ActivityIndexResponse,
+    type ActivityRule,
+    type ActivityRuleBody,
     type ActivitySettings,
     type UpdateActivitySettingsBody,
 } from '@/packages/api/src';
 import { useNotificationsStore } from '@/utils/notification';
+import { getCurrentOrganizationId } from '@/utils/useUser';
 
 const SETTINGS_KEY = ['activity', 'settings'] as const;
 const DEVICES_KEY = ['activity', 'devices'] as const;
@@ -116,4 +119,100 @@ export function useDeleteActivitiesMutation() {
             queryClient.invalidateQueries({ queryKey: ['activity'] });
         },
     });
+}
+
+function rulesKey(organizationId: string | null) {
+    return ['activity', 'rules', organizationId] as const;
+}
+
+/** The user's activity rules in the current organization */
+export function useActivityRulesQuery() {
+    const organizationId = getCurrentOrganizationId();
+    return useQuery({
+        queryKey: rulesKey(organizationId),
+        enabled: !!organizationId,
+        queryFn: async () =>
+            (await api.getMyActivityRules({ params: { organization: organizationId! } })).data,
+    });
+}
+
+export function useSaveActivityRuleMutation() {
+    const queryClient = useQueryClient();
+    const { addNotification } = useNotificationsStore();
+
+    return useMutation({
+        mutationFn: async ({
+            id,
+            body,
+        }: {
+            id: string | null;
+            body: ActivityRuleBody;
+        }): Promise<ActivityRule> => {
+            const organization = getCurrentOrganizationId()!;
+            try {
+                const response = id
+                    ? await api.updateMyActivityRule(body, {
+                          params: { organization, activityRule: id },
+                      })
+                    : await api.createMyActivityRule(body, { params: { organization } });
+                return response.data;
+            } catch (error) {
+                if (!axios.isAxiosError(error) || error.response?.status !== 422) {
+                    addNotification('error', 'Failed to save rule', errorMessage(error));
+                }
+                throw error;
+            }
+        },
+        onSuccess: (_rule, { id }) => {
+            addNotification('success', id ? 'Rule updated' : 'Rule created');
+            queryClient.invalidateQueries({ queryKey: ['activity', 'rules'] });
+        },
+    });
+}
+
+export function useDeleteActivityRuleMutation() {
+    const queryClient = useQueryClient();
+    const { addNotification } = useNotificationsStore();
+
+    return useMutation({
+        mutationFn: async (id: string) => {
+            try {
+                await api.deleteMyActivityRule(undefined, {
+                    params: { organization: getCurrentOrganizationId()!, activityRule: id },
+                });
+            } catch (error) {
+                addNotification('error', 'Failed to delete rule', errorMessage(error));
+                throw error;
+            }
+        },
+        onSuccess: () => {
+            addNotification('success', 'Rule deleted');
+            queryClient.invalidateQueries({ queryKey: ['activity', 'rules'] });
+        },
+    });
+}
+
+const DISMISSED_KEY = 'solidtime.activity.dismissed-suggestions';
+const MAX_DISMISSED = 500;
+
+/** Keys of suggestions the user dismissed, kept in this browser */
+export function useDismissedSuggestions() {
+    const dismissed = ref<string[]>(readDismissed());
+
+    function readDismissed(): string[] {
+        try {
+            const value = JSON.parse(localStorage.getItem(DISMISSED_KEY) ?? '[]');
+            return Array.isArray(value) ? value.filter((v) => typeof v === 'string') : [];
+        } catch {
+            return [];
+        }
+    }
+
+    function dismiss(key: string) {
+        dismissed.value = [...dismissed.value.filter((k) => k !== key), key].slice(-MAX_DISMISSED);
+        localStorage.setItem(DISMISSED_KEY, JSON.stringify(dismissed.value));
+    }
+
+    const dismissedSet = computed(() => new Set(dismissed.value));
+    return { dismissed: dismissedSet, dismiss };
 }

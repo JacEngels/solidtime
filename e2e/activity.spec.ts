@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import { PLAYWRIGHT_BASE_URL } from '../playwright/config';
 import { test } from '../playwright/fixtures';
-import type { TestContext } from './utils/api';
+import { createProjectViaApi, type TestContext } from './utils/api';
 
 test.describe.configure({ timeout: 30000 });
 
@@ -135,4 +135,73 @@ test('activity settings can be changed in the profile', async ({ page, ctx }) =>
     const settings = (await response.json()).data;
     expect(settings.enabled).toBe(true);
     expect(settings.excluded_apps).toEqual(['1Password', 'Signal']);
+});
+
+test('a rule suggests a time entry that can be added in one click', async ({ page, ctx }) => {
+    await enableActivityTracking(ctx);
+    await uploadDemoActivity(ctx);
+    const project = await createProjectViaApi(ctx, { name: 'Invoicing ' + Date.now() });
+    const ruleResponse = await ctx.request.post(
+        `${PLAYWRIGHT_BASE_URL}/api/v1/organizations/${ctx.orgId}/activity-rules`,
+        {
+            data: {
+                project_id: project.id,
+                description: 'Invoice work',
+                app_pattern: 'Code',
+                title_pattern: 'invoice',
+            },
+        }
+    );
+    expect(ruleResponse.status()).toBe(201);
+
+    await page.goto(`${PLAYWRIGHT_BASE_URL}/activity?date=${DAY}`);
+    const suggestion = page.getByTestId('activity_suggestion');
+    // 11:00-11:40 and 12:00-12:30 are 20 minutes apart, more than the default gap of 5
+    await expect(suggestion).toHaveCount(2);
+    await expect(suggestion.first()).toContainText(project.name);
+    await expect(page.getByTestId('activity_suggestion_block')).toHaveCount(2);
+
+    const [response] = await Promise.all([
+        page.waitForResponse(
+            (r) =>
+                r.request().method() === 'POST' &&
+                r.url().includes('/time-entries') &&
+                r.status() === 201
+        ),
+        suggestion.first().getByRole('button', { name: 'Add suggestion' }).click(),
+    ]);
+    const entry = (await response.json()).data;
+    expect([entry.start, entry.end, entry.project_id, entry.description]).toEqual([
+        at('11:00'),
+        at('11:40'),
+        project.id,
+        'Invoice work',
+    ]);
+    await expect(suggestion).toHaveCount(1);
+
+    await suggestion.getByRole('button', { name: 'Dismiss suggestion' }).click();
+    await expect(page.getByTestId('activity_suggestions')).toHaveCount(0);
+});
+
+test('creates a rule from a selected website', async ({ page, ctx }) => {
+    await enableActivityTracking(ctx);
+    await uploadDemoActivity(ctx);
+
+    await page.goto(`${PLAYWRIGHT_BASE_URL}/activity?date=${DAY}`);
+    await page.getByRole('tab', { name: 'Websites' }).click();
+    await page.getByTestId('activity_group').filter({ hasText: 'docs.example.com' }).click();
+    await page.getByTestId('activity_create_rule').click();
+
+    const modal = page.getByTestId('activity_rule_modal');
+    await expect(modal.getByLabel('URL pattern')).toHaveValue('docs.example.com');
+    await expect(page.getByTestId('activity_rule_preview')).toContainText('20min');
+    await modal.getByLabel('Description').fill('Reading docs');
+    await page.getByRole('button', { name: 'Create rule' }).click();
+    await expect(page.getByText('Rule created')).toBeVisible();
+
+    await page.getByTestId('activity_rules_button').click();
+    await expect(page.getByTestId('activity_rules_list')).toContainText('Reading docs');
+    await expect(page.getByTestId('activity_rules_list')).toContainText(
+        'URL contains "docs.example.com"'
+    );
 });
