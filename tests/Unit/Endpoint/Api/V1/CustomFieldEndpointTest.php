@@ -79,17 +79,20 @@ class CustomFieldEndpointTest extends ApiEndpointTestAbstract
             'key' => 'debtor_number',
             'name' => 'Debtor number',
             'is_unique' => true,
+            'show_in_table' => true,
         ]);
 
         // Assert
         $response->assertStatus(201);
         $response->assertJsonPath('data.key', 'debtor_number');
+        $response->assertJsonPath('data.show_in_table', true);
         $this->assertDatabaseHas(CustomField::class, [
             'organization_id' => $data->organization->getKey(),
             'entity_type' => CustomFieldEntityType::Client->value,
             'key' => 'debtor_number',
             'name' => 'Debtor number',
             'is_unique' => true,
+            'show_in_table' => true,
         ]);
     }
 
@@ -184,6 +187,26 @@ class CustomFieldEndpointTest extends ApiEndpointTestAbstract
         $this->assertSame('Debiteurnummer', $customField->name);
         $this->assertSame('debtor_number', $customField->key);
         $this->assertTrue($customField->is_unique);
+        $this->assertFalse($customField->show_in_table);
+    }
+
+    public function test_update_endpoint_can_show_field_as_table_column(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission(['custom-fields:update']);
+        $customField = CustomField::factory()->forOrganization($data->organization)->create();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.custom-fields.update', [$data->organization->getKey(), $customField->getKey()]), [
+            'name' => $customField->name,
+            'show_in_table' => true,
+        ]);
+
+        // Assert
+        $response->assertStatus(200);
+        $response->assertJsonPath('data.show_in_table', true);
+        $this->assertTrue($customField->refresh()->show_in_table);
     }
 
     public function test_update_endpoint_fails_to_make_field_unique_if_values_are_duplicated(): void

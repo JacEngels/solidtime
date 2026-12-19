@@ -23,6 +23,7 @@ const canManage = canManageCustomFields();
 const adding = ref(false);
 const newFieldName = ref('');
 const newFieldUnique = ref(false);
+const newFieldShowInTable = ref(false);
 const newFieldInput = ref<InstanceType<typeof TextInput> | null>(null);
 const savingField = ref(false);
 
@@ -36,6 +37,7 @@ function cancelAdding() {
     adding.value = false;
     newFieldName.value = '';
     newFieldUnique.value = false;
+    newFieldShowInTable.value = false;
 }
 
 async function addField() {
@@ -51,6 +53,7 @@ async function addField() {
             name,
             key,
             is_unique: newFieldUnique.value,
+            show_in_table: newFieldShowInTable.value,
         });
         if (response) {
             cancelAdding();
@@ -95,6 +98,12 @@ async function addField() {
                 <Field orientation="horizontal" class="w-auto">
                     <Checkbox id="clientCustomFieldNewUnique" v-model:checked="newFieldUnique" />
                     <FieldLabel for="clientCustomFieldNewUnique">Unique</FieldLabel>
+                </Field>
+                <Field orientation="horizontal" class="w-auto">
+                    <Checkbox
+                        id="clientCustomFieldNewShowInTable"
+                        v-model:checked="newFieldShowInTable" />
+                    <FieldLabel for="clientCustomFieldNewShowInTable">Column</FieldLabel>
                 </Field>
                 <PrimaryButton
                     type="button"

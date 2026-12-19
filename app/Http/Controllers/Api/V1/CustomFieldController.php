@@ -66,6 +66,7 @@ class CustomFieldController extends Controller
         $customField->key = (string) $request->input('key');
         $customField->name = (string) $request->input('name');
         $customField->is_unique = $request->boolean('is_unique');
+        $customField->show_in_table = $request->boolean('show_in_table');
         $customField->organization()->associate($organization);
         $customField->save();
 
@@ -88,6 +89,9 @@ class CustomFieldController extends Controller
         $customField->name = (string) $request->input('name');
         if ($request->has('is_unique')) {
             $customField->is_unique = $request->boolean('is_unique');
+        }
+        if ($request->has('show_in_table')) {
+            $customField->show_in_table = $request->boolean('show_in_table');
         }
         $customField->save();
 

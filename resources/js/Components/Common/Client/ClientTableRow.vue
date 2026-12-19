@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Client } from '@/packages/api/src';
+import type { Client, CustomField } from '@/packages/api/src';
 import { computed, ref } from 'vue';
 import { CheckCircleIcon, ArchiveBoxIcon } from '@heroicons/vue/24/outline';
 import {
@@ -26,6 +26,8 @@ const { projects } = useProjectsQuery();
 
 const props = defineProps<{
     client: Client;
+    // Custom fields that have their own column; the other filled in fields are shown next to the name
+    tableCustomFields: CustomField[];
 }>();
 
 function deleteClient() {
@@ -46,7 +48,7 @@ function archiveClient() {
 const { customFields } = useCustomFieldsQuery('client');
 const customFieldValues = computed(() =>
     customFields.value
-        .filter((field) => !!props.client.custom_fields?.[field.key])
+        .filter((field) => !field.show_in_table && !!props.client.custom_fields?.[field.key])
         .map((field) => ({
             key: field.key,
             name: field.name,
@@ -73,6 +75,15 @@ const showEditModal = ref(false);
                         :title="field.name"
                         class="text-xs font-normal text-text-secondary">
                         {{ field.name }}: {{ field.value }}
+                    </span>
+                </div>
+                <div
+                    v-for="field in tableCustomFields"
+                    :key="field.id"
+                    class="whitespace-nowrap flex items-center px-3 py-4 text-sm text-text-primary overflow-hidden"
+                    :data-testid="`client_custom_field_${field.key}`">
+                    <span class="truncate" :title="client.custom_fields?.[field.key] ?? ''">
+                        {{ client.custom_fields?.[field.key] ?? '' }}
                     </span>
                 </div>
                 <div

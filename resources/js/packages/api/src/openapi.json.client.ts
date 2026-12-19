@@ -72,6 +72,7 @@ const CustomFieldResource = z
         key: z.string(),
         name: z.string(),
         is_unique: z.boolean(),
+        show_in_table: z.boolean(),
         created_at: z.string(),
         updated_at: z.string(),
     })
@@ -83,10 +84,15 @@ const CustomFieldStoreRequest = z
         key: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/),
         name: z.string().min(1).max(255),
         is_unique: z.boolean().optional(),
+        show_in_table: z.boolean().optional(),
     })
     .passthrough();
 const CustomFieldUpdateRequest = z
-    .object({ name: z.string().min(1).max(255), is_unique: z.boolean().optional() })
+    .object({
+        name: z.string().min(1).max(255),
+        is_unique: z.boolean().optional(),
+        show_in_table: z.boolean().optional(),
+    })
     .passthrough();
 const DestroyWithPasswordRequest = z
     .object({
