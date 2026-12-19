@@ -29,6 +29,7 @@ import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
+    DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/packages/ui/src';
 import ReportCreateModal from '@/Components/Common/Report/ReportCreateModal.vue';
@@ -233,6 +234,37 @@ function triggerExport(format: ExportFormat) {
     });
 }
 
+async function downloadClientExport() {
+    const organizationId = getCurrentOrganizationId();
+    if (organizationId) {
+        const response = await handleApiRequestNotifications(
+            () =>
+                api.exportClientTimeReport({
+                    params: {
+                        organization: organizationId,
+                    },
+                    queries: {
+                        ...filterParams.value,
+                    },
+                }),
+            'Export successful',
+            'Export failed'
+        );
+
+        if (response?.download_url) {
+            showExportModal.value = true;
+            exportUrl.value = response.download_url as string;
+        }
+    }
+}
+
+function triggerClientExport() {
+    exportLoading.value = true;
+    downloadClientExport().finally(() => {
+        exportLoading.value = false;
+    });
+}
+
 function onSaveReportClick() {
     if (isAllowedToPerformPremiumAction()) {
         showCreateReportModal.value = true;
@@ -340,6 +372,10 @@ const { locked: billableRatesLocked } = useBillableRatesLock();
                     <DropdownMenuItem @click="triggerExport('ods')">
                         Export as ODS
                     </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem data-testid="client_export" @click="triggerClientExport()">
+                        Export for client (Excel)
+                    </DropdownMenuItem>
                 </DropdownMenuContent>
             </DropdownMenu>
             <SecondaryButton v-if="canCreateReports()" :icon="SaveIcon" @click="onSaveReportClick">
@@ -368,6 +404,9 @@ const { locked: billableRatesLocked } = useBillableRatesLock();
                 </DropdownMenuItem>
                 <DropdownMenuItem @click="triggerExport('csv')"> Export as CSV </DropdownMenuItem>
                 <DropdownMenuItem @click="triggerExport('ods')"> Export as ODS </DropdownMenuItem>
+                <DropdownMenuItem @click="triggerClientExport()">
+                    Export for client (Excel)
+                </DropdownMenuItem>
                 <DropdownMenuItem v-if="canCreateReports()" @click="onSaveReportClick">
                     Save Report
                 </DropdownMenuItem>
