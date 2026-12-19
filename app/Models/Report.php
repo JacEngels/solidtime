@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\ReportVisibility;
 use App\Models\Concerns\HasUuids;
 use App\Service\Dto\ReportPropertiesDto;
 use Database\Factories\ReportFactory;
@@ -17,11 +18,14 @@ use Illuminate\Support\Carbon;
  * @property string $name
  * @property string|null $description
  * @property string $organization_id
+ * @property string|null $user_id
+ * @property ReportVisibility $visibility
  * @property bool $is_public
  * @property Carbon|null $public_until
  * @property string|null $share_secret
  * @property ReportPropertiesDto $properties
  * @property-read Organization $organization
+ * @property-read User|null $user
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  *
@@ -43,6 +47,7 @@ class Report extends Model
         'is_public' => 'bool',
         'public_until' => 'datetime',
         'properties' => ReportPropertiesDto::class,
+        'visibility' => ReportVisibility::class,
     ];
 
     public function getShareableLink(): ?string
@@ -52,6 +57,16 @@ class Report extends Model
         }
 
         return null;
+    }
+
+    /**
+     * The user that created the report
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'user_id');
     }
 
     /**

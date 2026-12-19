@@ -113,14 +113,32 @@ export function canManageBilling() {
     return currentUserHasPermission('billing');
 }
 
+// Reports are either visible for the organization or private (only for the member that created them). Employees can
+// only manage their own private reports (`reports:*:own`).
 export function canViewReport() {
-    return currentUserHasPermission('reports:view');
+    return currentUserHasPermission('reports:view') || currentUserHasPermission('reports:view:own');
 }
-export function canUpdateReport() {
+export function canUpdateReport(report?: { visibility: 'private' | 'organization' }) {
+    if (report?.visibility === 'private') {
+        return (
+            currentUserHasPermission('reports:update') ||
+            currentUserHasPermission('reports:update:own')
+        );
+    }
     return currentUserHasPermission('reports:update');
 }
-export function canDeleteReport() {
+export function canDeleteReport(report?: { visibility: 'private' | 'organization' }) {
+    if (report?.visibility === 'private') {
+        return (
+            currentUserHasPermission('reports:delete') ||
+            currentUserHasPermission('reports:delete:own')
+        );
+    }
     return currentUserHasPermission('reports:delete');
+}
+// Whether the user can create reports that are visible for the organization or public (not only private ones)
+export function canCreateOrganizationReports() {
+    return currentUserHasPermission('reports:create');
 }
 
 export function canViewAllTimeEntries() {
@@ -133,7 +151,9 @@ export function canUpdateInvoiceSettings() {
     return currentUserHasPermission('invoice-settings:update');
 }
 export function canCreateReports() {
-    return currentUserHasPermission('reports:create');
+    return (
+        currentUserHasPermission('reports:create') || currentUserHasPermission('reports:create:own')
+    );
 }
 
 // Goal permissions are split by the type of goal they reach: `:own` covers the goals a member sets for

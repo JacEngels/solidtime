@@ -120,9 +120,9 @@ export function createNavigationCommands(
         },
         {
             id: 'nav-reporting-shared',
-            label: 'Go to Shared Reports',
+            label: 'Go to Saved Reports',
             icon: ChartBarIcon,
-            keywords: ['shared', 'public', 'reports'],
+            keywords: ['saved', 'shared', 'public', 'private', 'reports'],
             group: 'navigation',
             action: () => navigate('reporting.shared'),
             permission: permissions.canViewReport,

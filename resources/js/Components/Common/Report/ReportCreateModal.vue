@@ -9,11 +9,13 @@ import type { CreateReportBody, CreateReportBodyProperties } from '@/packages/ap
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import { getCurrentOrganizationId } from '@/utils/useUser';
 import { api } from '@/packages/api/src';
-import { Checkbox } from '@/packages/ui/src';
 import DatePicker from '@/packages/ui/src/Input/DatePicker.vue';
 import { useNotificationsStore } from '@/utils/notification';
 import { getDayJsInstance } from '@/packages/ui/src/utils/time';
 import { router } from '@inertiajs/vue3';
+import type { ReportVisibility } from '@/packages/api/src';
+import ReportVisibilityField from '@/Components/Common/Report/ReportVisibilityField.vue';
+import { canCreateOrganizationReports } from '@/utils/permissions';
 
 const show = defineModel('show', { default: false });
 const saving = ref(false);
@@ -42,10 +44,24 @@ const props = defineProps<{
     properties: CreateReportBodyProperties;
 }>();
 
-const report = ref({
+// Members that can only create their own reports, can only create private reports. For the others a new report
+// is public per default (like before reports had a visibility).
+const defaultVisibility: ReportVisibility = canCreateOrganizationReports()
+    ? 'organization'
+    : 'private';
+const defaultIsPublic = canCreateOrganizationReports();
+
+const report = ref<{
+    name: string;
+    description: string;
+    visibility: ReportVisibility;
+    is_public: boolean;
+    public_until: string | null;
+}>({
     name: '',
     description: '',
-    is_public: true,
+    visibility: defaultVisibility,
+    is_public: defaultIsPublic,
     public_until: null,
 });
 
@@ -68,7 +84,8 @@ async function submit() {
             report.value = {
                 name: '',
                 description: '',
-                is_public: false,
+                visibility: defaultVisibility,
+                is_public: defaultIsPublic,
                 public_until: null,
             };
             show.value = false;
@@ -99,21 +116,15 @@ async function submit() {
                         v-model="report.description"
                         class="w-full"></TextInput>
                 </Field>
-                <Field>
-                    <FieldLabel>Visibility</FieldLabel>
-                    <div class="flex items-center space-x-12">
-                        <Field orientation="horizontal" class="px-2 py-3">
-                            <Checkbox id="is_public" v-model:checked="report.is_public"></Checkbox>
-                            <FieldLabel for="is_public">Public</FieldLabel>
-                        </Field>
-                        <Field v-if="report.is_public" class="flex-row items-center space-x-4">
-                            <div>
-                                <FieldLabel for="public_until">Expires at</FieldLabel>
-                                <div class="text-text-tertiary font-medium">(optional)</div>
-                            </div>
-                            <DatePicker v-model="report.public_until" clearable></DatePicker>
-                        </Field>
+                <ReportVisibilityField
+                    v-model:visibility="report.visibility"
+                    v-model:is-public="report.is_public" />
+                <Field v-if="report.is_public" class="flex-row items-center space-x-4">
+                    <div>
+                        <FieldLabel for="public_until">Expires at</FieldLabel>
+                        <div class="text-text-tertiary font-medium">(optional)</div>
                     </div>
+                    <DatePicker v-model="report.public_until" clearable></DatePicker>
                 </Field>
             </div>
         </template>

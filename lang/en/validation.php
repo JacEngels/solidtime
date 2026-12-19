@@ -206,6 +206,7 @@ return [
     'overlapping_time_entry' => 'Overlapping time entries are not allowed.',
     'tag_name_already_exists' => 'A tag with the same name already exists in the organization.',
     'client_name_already_exists' => 'A client with the same name already exists in the organization.',
+    'report_private_can_not_be_public' => 'A private report can not be shared via a public link.',
     'custom_field_unknown' => 'The custom field ":key" does not exist in the organization.',
     'custom_field_value_already_exists' => 'The value of the custom field ":name" is already used by another client in the organization.',
     'custom_field_value_duplicate_in_request' => 'The value of the custom field ":name" is used more than once in the request.',

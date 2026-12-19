@@ -227,7 +227,7 @@ const page = usePage<{
                                         show: true,
                                     },
                                     {
-                                        title: 'Shared',
+                                        title: 'Saved',
                                         route: 'reporting.shared',
                                         show: canViewReport(),
                                     },

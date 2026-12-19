@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
+use App\Enums\ReportVisibility;
 use App\Enums\TimeEntryAggregationType;
 use App\Enums\TimeEntryAggregationTypeInterval;
 use App\Enums\Weekday;
 use App\Models\Organization;
 use App\Models\Report;
+use App\Models\User;
 use App\Service\Dto\ReportPropertiesDto;
 use App\Service\ReportService;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -62,6 +64,25 @@ class ReportFactory extends Factory
     public function private(): self
     {
         return $this->state(fn (array $attributes): array => [
+            'is_public' => false,
+            'share_secret' => null,
+        ]);
+    }
+
+    public function createdBy(User $user): self
+    {
+        return $this->state(fn (array $attributes): array => [
+            'user_id' => $user->getKey(),
+        ]);
+    }
+
+    /**
+     * Report that is only visible for its creator inside the app
+     */
+    public function visibilityPrivate(): self
+    {
+        return $this->state(fn (array $attributes): array => [
+            'visibility' => ReportVisibility::Private,
             'is_public' => false,
             'share_secret' => null,
         ]);

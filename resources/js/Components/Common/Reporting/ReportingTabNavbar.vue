@@ -18,7 +18,7 @@ const tabs = computed(() => {
     if (showSharedReports.value) {
         items.push({
             value: 'shared',
-            label: 'Shared',
+            label: 'Saved',
             href: route('reporting.shared'),
         });
     }
