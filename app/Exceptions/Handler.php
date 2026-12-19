@@ -52,14 +52,22 @@ class Handler extends ExceptionHandler
                 return null; // any other bad request keeps the default response
             }
 
-            $message = 'This hostname is not configured for this instance. '
+            // Name the rejected host, so whoever configures the instance knows what
+            // to put in TRUSTED_HOSTS. Behind a trusted proxy this is the forwarded
+            // host. Symfony only gets here after the host passed its character
+            // check, so it holds no markup; it is capped and escaped anyway.
+            $host = preg_match('/^Untrusted Host "(.{1,255})"/', $previous->getMessage(), $matches) === 1
+                ? $matches[1]
+                : null;
+
+            $message = 'This hostname '.($host !== null ? '"'.$host.'" ' : '').'is not configured for this instance. '
                 .'Set APP_URL, or add the host to TRUSTED_HOSTS.';
 
             if ($request->expectsJson()) {
-                return response()->json(['message' => $message], 400);
+                return response()->json(['message' => $message, 'host' => $host], 400);
             }
 
-            return response()->view('errors.untrusted-host', ['message' => $message], 400);
+            return response()->view('errors.untrusted-host', ['host' => $host], 400);
         });
     }
 

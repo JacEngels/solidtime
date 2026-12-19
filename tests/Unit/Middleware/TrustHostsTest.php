@@ -251,6 +251,7 @@ class TrustHostsTest extends TestCase
         // Assert
         $this->assertSame(400, $response->getStatusCode());
         $this->assertStringContainsString('TRUSTED_HOSTS', (string) $response->getContent());
+        $this->assertStringContainsString('evil.example.com', (string) $response->getContent());
     }
 
     public function test_untrusted_host_returns_json_for_api_clients(): void
@@ -268,5 +269,6 @@ class TrustHostsTest extends TestCase
         $this->assertSame(400, $response->getStatusCode());
         $this->assertJson((string) $response->getContent());
         $this->assertStringContainsString('TRUSTED_HOSTS', (string) $response->getContent());
+        $this->assertSame('evil.example.com', json_decode((string) $response->getContent(), true)['host']);
     }
 }
