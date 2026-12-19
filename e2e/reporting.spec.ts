@@ -772,6 +772,35 @@ test('test that CSV export triggers download', async ({ page, ctx }) => {
     await expect(page.getByText('Export Successful!')).toBeVisible();
 });
 
+test('test that client Excel export triggers download', async ({ page, ctx }) => {
+    const projectName = 'Client Export ' + Math.floor(Math.random() * 10000);
+
+    const project = await createProjectViaApi(ctx, { name: projectName });
+    await createTimeEntryViaApi(ctx, {
+        description: `Entry for ${projectName}`,
+        duration: '1h',
+        projectId: project.id,
+    });
+
+    await goToReporting(page);
+    await expect(page.getByRole('button', { name: 'Export' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Export' }).click();
+    const [exportResponse] = await Promise.all([
+        page.waitForResponse(
+            (response) =>
+                response.url().includes('/time-entries/aggregate/export-client') &&
+                response.status() === 200
+        ),
+        page.getByRole('menuitem', { name: /Export for client \(Excel\)/i }).click(),
+    ]);
+
+    const responseBody = await exportResponse.json();
+    expect(responseBody.download_url).toContain('.xlsx');
+
+    await expect(page.getByText('Export Successful!')).toBeVisible();
+});
+
 // ──────────────────────────────────────────────────
 // Group By Tests
 // ──────────────────────────────────────────────────
@@ -1092,7 +1121,9 @@ test.describe('Employee Reporting Restrictions', () => {
         ).not.toBeAttached();
     });
 
-    test('employee cannot see shared reports tab in reporting', async ({ employee }) => {
+    test('employee can see the saved reports tab for their private reports', async ({
+        employee,
+    }) => {
         await employee.page.goto(PLAYWRIGHT_BASE_URL + '/reporting');
         await expect(employee.page.getByTestId('reporting_view')).toBeVisible({
             timeout: 10000,
@@ -1103,8 +1134,8 @@ test.describe('Employee Reporting Restrictions', () => {
         await expect(mainContent.getByRole('tab', { name: 'Overview' })).toBeVisible();
         await expect(mainContent.getByRole('tab', { name: 'Detailed' })).toBeVisible();
 
-        // Shared tab should NOT be visible for employees
-        await expect(mainContent.getByRole('tab', { name: 'Shared' })).not.toBeVisible();
+        // Employees can save private reports about their own time entries
+        await expect(mainContent.getByRole('tab', { name: 'Saved' })).toBeVisible();
     });
 
     test('employee cannot see Cost column in reporting by default', async ({ ctx, employee }) => {

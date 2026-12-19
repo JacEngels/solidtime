@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Enums\ReportVisibility;
 use App\Enums\Role;
 use App\Events\BeforeOrganizationDeletion;
 use App\Events\BeforeUserDeletion;
@@ -201,6 +202,12 @@ class DeletionService
         }
 
         BeforeUserDeletion::dispatch($user);
+
+        // Private reports are only visible for their creator, so they are useless without the user
+        Report::query()
+            ->where('user_id', $user->getKey())
+            ->where('visibility', ReportVisibility::Private->value)
+            ->delete();
 
         /** @var Member $member */
         foreach ($members as $member) {

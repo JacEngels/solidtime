@@ -29,6 +29,7 @@ import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
+    DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/packages/ui/src';
 import ReportCreateModal from '@/Components/Common/Report/ReportCreateModal.vue';
@@ -36,7 +37,7 @@ import UpgradeModal from '@/packages/ui/src/UpgradeModal.vue';
 import type { UpgradeFeature } from '@/packages/ui/src/UpgradeModal/useUpgradeCta';
 import { canCreateReports } from '@/utils/permissions';
 import { isAllowedToPerformPremiumAction } from '@/utils/billing';
-import { computed, type ComputedRef, inject, ref, watch } from 'vue';
+import { computed, type ComputedRef, inject, onMounted, ref, watch } from 'vue';
 import { type GroupingOption, useReportingStore } from '@/utils/useReporting';
 import {
     type AggregatedTimeEntries,
@@ -48,6 +49,7 @@ import {
 import { getCurrentMembershipId, getCurrentOrganizationId, getCurrentRole } from '@/utils/useUser';
 import { useSessionStorage, useStorage } from '@vueuse/core';
 import { useNotificationsStore } from '@/utils/notification';
+import { Link } from '@inertiajs/vue3';
 import type { ExportFormat } from '@/types/reporting';
 import { getRandomColorWithSeed } from '@/packages/ui/src/utils/color';
 import { useProjectsQuery } from '@/utils/useProjectsQuery';
@@ -106,6 +108,43 @@ watch(
     },
     { immediate: true }
 );
+
+// A saved report can be opened inside the app via /reporting?report=<id>: its filters are loaded into this page
+const openedReportName = ref<string | null>(null);
+
+async function loadReportFromUrl() {
+    const reportId = new URLSearchParams(window.location.search).get('report');
+    const organizationId = getCurrentOrganizationId();
+    if (!reportId || !organizationId) {
+        return;
+    }
+    const response = await handleApiRequestNotifications(() =>
+        api.getReport({ params: { organization: organizationId, report: reportId } })
+    );
+    const report = response?.data;
+    if (!report) {
+        return;
+    }
+    const properties = report.properties;
+    startDate.value = getLocalizedDayJs(properties.start).format();
+    endDate.value = getLocalizedDayJs(properties.end).format();
+    selectedMembers.value = properties.member_ids ?? [];
+    selectedProjects.value = properties.project_ids ?? [];
+    selectedTasks.value = properties.task_ids ?? [];
+    selectedClients.value = properties.client_ids ?? [];
+    selectedTags.value = properties.tag_ids ?? [];
+    tagMatchType.value = (properties.tag_match_type as TagMatchType | null) ?? 'contains';
+    billable.value = properties.billable === null ? null : properties.billable ? 'true' : 'false';
+    entryType.value = (properties.time_entry_type as 'work' | 'break' | null) ?? null;
+    roundingEnabled.value = properties.rounding_type !== null;
+    roundingType.value = (properties.rounding_type as TimeEntryRoundingType | null) ?? 'nearest';
+    roundingMinutes.value = properties.rounding_minutes ?? 15;
+    group.value = properties.group as GroupingOption;
+    subGroup.value = properties.sub_group as GroupingOption;
+    openedReportName.value = report.name;
+}
+
+onMounted(loadReportFromUrl);
 
 function getOptimalGroupingOption(start: string, end: string): 'day' | 'week' | 'month' {
     const diffInDays = getDayJsInstance()(end).diff(getDayJsInstance()(start), 'd');
@@ -233,6 +272,37 @@ function triggerExport(format: ExportFormat) {
     });
 }
 
+async function downloadClientExport() {
+    const organizationId = getCurrentOrganizationId();
+    if (organizationId) {
+        const response = await handleApiRequestNotifications(
+            () =>
+                api.exportClientTimeReport({
+                    params: {
+                        organization: organizationId,
+                    },
+                    queries: {
+                        ...filterParams.value,
+                    },
+                }),
+            'Export successful',
+            'Export failed'
+        );
+
+        if (response?.download_url) {
+            showExportModal.value = true;
+            exportUrl.value = response.download_url as string;
+        }
+    }
+}
+
+function triggerClientExport() {
+    exportLoading.value = true;
+    downloadClientExport().finally(() => {
+        exportLoading.value = false;
+    });
+}
+
 function onSaveReportClick() {
     if (isAllowedToPerformPremiumAction()) {
         showCreateReportModal.value = true;
@@ -340,6 +410,10 @@ const { locked: billableRatesLocked } = useBillableRatesLock();
                     <DropdownMenuItem @click="triggerExport('ods')">
                         Export as ODS
                     </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem data-testid="client_export" @click="triggerClientExport()">
+                        Export for client (Excel)
+                    </DropdownMenuItem>
                 </DropdownMenuContent>
             </DropdownMenu>
             <SecondaryButton v-if="canCreateReports()" :icon="SaveIcon" @click="onSaveReportClick">
@@ -368,11 +442,30 @@ const { locked: billableRatesLocked } = useBillableRatesLock();
                 </DropdownMenuItem>
                 <DropdownMenuItem @click="triggerExport('csv')"> Export as CSV </DropdownMenuItem>
                 <DropdownMenuItem @click="triggerExport('ods')"> Export as ODS </DropdownMenuItem>
+                <DropdownMenuItem @click="triggerClientExport()">
+                    Export for client (Excel)
+                </DropdownMenuItem>
                 <DropdownMenuItem v-if="canCreateReports()" @click="onSaveReportClick">
                     Save Report
                 </DropdownMenuItem>
             </DropdownMenuContent>
         </DropdownMenu>
+    </MainContainer>
+    <MainContainer
+        v-if="openedReportName"
+        class="py-2.5 border-b border-default-background-separator flex items-center gap-3 text-sm"
+        data-testid="opened_report_bar">
+        <span class="text-text-secondary shrink-0">Report</span>
+        <span
+            class="font-medium text-text-primary break-words min-w-0"
+            data-testid="opened_report_name">
+            {{ openedReportName }}
+        </span>
+        <Link
+            :href="route('reporting.shared')"
+            class="ml-auto shrink-0 text-text-secondary hover:text-text-primary">
+            All saved reports
+        </Link>
     </MainContainer>
     <MainContainer class="sm:hidden py-2 border-b border-default-background-separator">
         <ReportingTabNavbar active="reporting"></ReportingTabNavbar>

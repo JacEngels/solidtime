@@ -614,6 +614,7 @@ const GoalUpdateRequest = z
     })
     .partial()
     .passthrough();
+const ReportVisibility = z.enum(['private', 'organization']);
 const ReportResource = z
     .object({
         id: z.string(),
@@ -622,6 +623,8 @@ const ReportResource = z
         is_public: z.boolean(),
         public_until: z.union([z.string(), z.null()]),
         shareable_link: z.union([z.string(), z.null()]),
+        visibility: ReportVisibility,
+        user_id: z.union([z.string(), z.null()]),
         created_at: z.string(),
         updated_at: z.string(),
     })
@@ -648,6 +651,7 @@ const ReportStoreRequest = z
         description: z.union([z.string(), z.null()]).optional(),
         is_public: z.boolean(),
         public_until: z.union([z.string(), z.null()]).optional(),
+        visibility: z.union([ReportVisibility, z.null()]).optional(),
         properties: z
             .object({
                 start: z.string(),
@@ -679,6 +683,8 @@ const DetailedReportResource = z
         is_public: z.boolean(),
         public_until: z.union([z.string(), z.null()]),
         shareable_link: z.union([z.string(), z.null()]),
+        visibility: ReportVisibility,
+        user_id: z.union([z.string(), z.null()]),
         properties: z
             .object({
                 group: z.string(),
@@ -709,6 +715,7 @@ const ReportUpdateRequest = z
         description: z.union([z.string(), z.null()]),
         is_public: z.boolean(),
         public_until: z.union([z.string(), z.null()]),
+        visibility: ReportVisibility,
     })
     .partial()
     .passthrough();
@@ -5487,6 +5494,129 @@ If the group parameters are all set to &#x60;null&#x60; or are all missing, the 
                 name: 'debug',
                 type: 'Query',
                 schema: z.enum(['true', 'false']).optional(),
+            },
+            {
+                name: 'rounding_type',
+                type: 'Query',
+                schema: z.enum(['up', 'down', 'nearest']).optional(),
+            },
+            {
+                name: 'rounding_minutes',
+                type: 'Query',
+                schema: rounding_minutes,
+            },
+            {
+                name: 'member_ids',
+                type: 'Query',
+                schema: z.array(z.string()).min(1).optional(),
+            },
+            {
+                name: 'project_ids',
+                type: 'Query',
+                schema: z.array(z.string()).min(1).optional(),
+            },
+            {
+                name: 'client_ids',
+                type: 'Query',
+                schema: z.array(z.string()).min(1).optional(),
+            },
+            {
+                name: 'tag_ids',
+                type: 'Query',
+                schema: z.array(z.string()).min(1).optional(),
+            },
+            {
+                name: 'tag_match_type',
+                type: 'Query',
+                schema: z.enum(['contains', 'not_contains']).optional(),
+            },
+            {
+                name: 'task_ids',
+                type: 'Query',
+                schema: z.array(z.string()).min(1).optional(),
+            },
+        ],
+        response: z.union([
+            z.object({ download_url: z.string() }).passthrough(),
+            z.object({ html: z.string(), footer_html: z.string() }).passthrough(),
+        ]),
+        errors: [
+            {
+                status: 400,
+                description: `API exception`,
+                schema: z
+                    .object({ error: z.boolean(), key: z.string(), message: z.string() })
+                    .passthrough(),
+            },
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'get',
+        path: '/v1/organizations/:organization/time-entries/aggregate/export-client',
+        alias: 'exportClientTimeReport',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'member_id',
+                type: 'Query',
+                schema: z.string().optional(),
+            },
+            {
+                name: 'user_id',
+                type: 'Query',
+                schema: z.string().optional(),
+            },
+            {
+                name: 'start',
+                type: 'Query',
+                schema: z.string(),
+            },
+            {
+                name: 'end',
+                type: 'Query',
+                schema: z.string(),
+            },
+            {
+                name: 'active',
+                type: 'Query',
+                schema: z.enum(['true', 'false']).optional(),
+            },
+            {
+                name: 'billable',
+                type: 'Query',
+                schema: z.enum(['true', 'false']).optional(),
+            },
+            {
+                name: 'type',
+                type: 'Query',
+                schema: TimeEntryType.optional(),
             },
             {
                 name: 'rounding_type',

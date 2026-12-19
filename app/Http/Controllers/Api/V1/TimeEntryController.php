@@ -14,6 +14,7 @@ use App\Exceptions\Api\TimeEntryMemberCanNotBeChangedWhileRunningApiException;
 use App\Exceptions\Api\TimeEntryStillRunningApiException;
 use App\Http\Requests\V1\TimeEntry\TimeEntryAggregateExportRequest;
 use App\Http\Requests\V1\TimeEntry\TimeEntryAggregateRequest;
+use App\Http\Requests\V1\TimeEntry\TimeEntryClientExportRequest;
 use App\Http\Requests\V1\TimeEntry\TimeEntryDestroyMultipleRequest;
 use App\Http\Requests\V1\TimeEntry\TimeEntryIndexExportRequest;
 use App\Http\Requests\V1\TimeEntry\TimeEntryIndexRequest;
@@ -31,6 +32,7 @@ use App\Models\Task;
 use App\Models\TimeEntry;
 use App\Service\BillableRateService;
 use App\Service\LocalizationService;
+use App\Service\ReportExport\ClientTimeReportSpreadsheet;
 use App\Service\ReportExport\TimeEntriesDetailedCsvExport;
 use App\Service\ReportExport\TimeEntriesDetailedExport;
 use App\Service\ReportExport\TimeEntriesReportExport;
@@ -59,6 +61,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use LogicException;
 use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Spatie\TemporaryDirectory\TemporaryDirectory;
 
 class TimeEntryController extends Controller
@@ -568,9 +571,68 @@ class TimeEntryController extends Controller
     }
 
     /**
+     * Export a customer ready Excel time report
+     *
+     * One worksheet per client with the client details (incl. custom fields), the period and the hours per project and task with subtotals. Rates and amounts are only included if the user can see billable rates.
+     *
+     * @operationId exportClientTimeReport
+     *
+     * @throws AuthorizationException
+     */
+    public function clientExport(Organization $organization, TimeEntryClientExportRequest $request, ClientTimeReportSpreadsheet $clientTimeReportSpreadsheet, BillableRateService $billableRateService): JsonResponse
+    {
+        $member = $this->member($organization);
+        /** @var Member|null $memberFilter */
+        $memberFilter = $request->has('member_id') ? Member::query()->findOrFail($request->input('member_id')) : null;
+        if ($memberFilter !== null && $memberFilter->getKey() === $member->getKey()) {
+            $this->checkPermission($organization, 'time-entries:view:own');
+        } else {
+            $this->checkPermission($organization, 'time-entries:view:all');
+        }
+        $canAccessPremiumFeatures = $this->canAccessPremiumFeatures($organization);
+        $user = $this->user();
+        $showBillableRate = $billableRateService->canSeeBillableRates($organization, $member);
+
+        $spreadsheet = $clientTimeReportSpreadsheet->create(
+            $organization,
+            $this->getTimeEntriesAggregateQuery($organization, $request, $memberFilter),
+            $user->timezone,
+            $user->week_start,
+            $request->getStart(),
+            $request->getEnd(),
+            $showBillableRate,
+            $canAccessPremiumFeatures ? $request->getRoundingType() : null,
+            $canAccessPremiumFeatures ? $request->getRoundingMinutes() : null,
+        );
+
+        $filename = 'time-report-'.now()->format('Y-m-d_H-i-s').'-'.Str::uuid().'.xlsx';
+        $path = 'exports/'.$filename;
+        $tempFolder = TemporaryDirectory::make();
+        try {
+            $writer = new Xlsx($spreadsheet);
+            $writer->setPreCalculateFormulas(true);
+            $writer->save($tempFolder->path($filename));
+            Storage::disk(config('filesystems.private'))
+                ->putFileAs('exports', new File($tempFolder->path($filename)), $filename, [
+                    'visibility' => 'private',
+                ]);
+        } finally {
+            $spreadsheet->disconnectWorksheets();
+            $tempFolder->delete();
+        }
+
+        return response()->json([
+            'download_url' => Storage::disk(config('filesystems.private'))
+                ->temporaryUrl($path, now()->addMinutes(5), [
+                    'ResponseContentDisposition' => 'attachment; filename="'.$filename.'"',
+                ]),
+        ]);
+    }
+
+    /**
      * @return Builder<TimeEntry>
      */
-    private function getTimeEntriesAggregateQuery(Organization $organization, TimeEntryAggregateRequest|TimeEntryAggregateExportRequest|TimeEntryIndexExportRequest $request, ?Member $member): Builder
+    private function getTimeEntriesAggregateQuery(Organization $organization, TimeEntryAggregateRequest|TimeEntryAggregateExportRequest|TimeEntryClientExportRequest|TimeEntryIndexExportRequest $request, ?Member $member): Builder
     {
         $timeEntriesQuery = TimeEntry::query()
             ->whereBelongsTo($organization, 'organization');

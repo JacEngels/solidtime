@@ -33,6 +33,10 @@ class ReportResource extends BaseResource
             'public_until' => $this->formatDateTime($this->resource->public_until),
             /** @var string|null $shareable_link Get link to access the report externally, not set if the report is private */
             'shareable_link' => $this->resource->getShareableLink(),
+            /** Who can see the report inside the app: "private" (only the creator) or "organization" */
+            'visibility' => $this->resource->visibility->value,
+            /** @var string|null $user_id ID of the user that created the report */
+            'user_id' => $this->resource->user_id,
             /** Date when the report was created */
             'created_at' => $this->formatDateTime($this->resource->created_at),
             /** Date when the report was last updated */

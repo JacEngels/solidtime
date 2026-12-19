@@ -41,7 +41,7 @@ const props = defineProps<{
         </DropdownMenuTrigger>
         <DropdownMenuContent class="min-w-[150px]" align="end">
             <DropdownMenuItem
-                v-if="canUpdateReport()"
+                v-if="canUpdateReport(props.report)"
                 :aria-label="'Edit Report ' + props.report.name"
                 class="flex items-center space-x-3 cursor-pointer"
                 @click.prevent="emit('edit')">
@@ -49,7 +49,7 @@ const props = defineProps<{
                 <span>Edit</span>
             </DropdownMenuItem>
             <DropdownMenuItem
-                v-if="canDeleteReport()"
+                v-if="canDeleteReport(props.report)"
                 :aria-label="'Delete Report ' + props.report.name"
                 class="flex items-center space-x-3 cursor-pointer text-destructive focus:text-destructive"
                 @click.prevent="emit('delete')">

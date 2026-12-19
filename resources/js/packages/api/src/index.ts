@@ -115,6 +115,7 @@ export type CreateReportBody = ZodiosBodyByAlias<SolidTimeApi, 'createReport'>;
 export type UpdateReportBody = ZodiosBodyByAlias<SolidTimeApi, 'updateReport'>;
 export type CreateReportBodyProperties = CreateReportBody['properties'];
 export type Report = ReportIndexResponse['data'][0];
+export type ReportVisibility = Report['visibility'];
 
 export type GoalIndexResponse = ZodiosResponseByAlias<SolidTimeApi, 'getGoals'>;
 export type Goal = GoalIndexResponse['data'][0];

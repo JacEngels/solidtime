@@ -7,7 +7,8 @@ import ReportEditModal from '@/Components/Common/Report/ReportEditModal.vue';
 import { SecondaryButton } from '@/packages/ui/src';
 import { useClipboard } from '@vueuse/core';
 import { ArrowTopRightOnSquareIcon } from '@heroicons/vue/24/solid';
-import { GlobeAltIcon, LockClosedIcon } from '@heroicons/vue/24/outline';
+import { GlobeAltIcon, LockClosedIcon, UserGroupIcon } from '@heroicons/vue/24/outline';
+import { Link } from '@inertiajs/vue3';
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import { getCurrentOrganizationId } from '@/utils/useUser';
 import { useNotificationsStore } from '@/utils/notification';
@@ -23,6 +24,16 @@ const { copy, copied, isSupported } = useClipboard({ legacy: true });
 const { handleApiRequestNotifications } = useNotificationsStore();
 const organization = inject<ComputedRef<Organization | undefined>>('organization');
 const dateFormat = computed(() => organization?.value?.date_format);
+
+// Opens the report inside the app: the reporting overview with the filters of the report
+const openReportHref = computed(() => route('reporting', { report: props.report.id }));
+
+const visibilityLabel = computed(() => {
+    if (props.report.visibility === 'private') {
+        return 'Private';
+    }
+    return props.report.is_public ? 'Public' : 'Organization';
+});
 
 function openSharableLink() {
     const link = props.report.shareable_link;
@@ -65,9 +76,12 @@ async function deleteReport() {
     <TableRow>
         <div
             class="whitespace-nowrap min-w-0 flex items-center space-x-5 3xl:pl-12 py-4 pr-3 text-sm font-medium text-text-primary pl-4 sm:pl-6 lg:pl-8 3xl:pl-12">
-            <span class="overflow-ellipsis overflow-hidden">
+            <Link
+                :href="openReportHref"
+                class="overflow-ellipsis overflow-hidden hover:underline"
+                :data-testid="`open_report_${report.id}`">
                 {{ report.name }}
-            </span>
+            </Link>
         </div>
         <div class="whitespace-nowrap min-w-0 px-3 py-4 text-sm text-text-secondary">
             <span class="overflow-ellipsis overflow-hidden">
@@ -80,8 +94,11 @@ async function deleteReport() {
         <div
             class="whitespace-nowrap px-3 py-4 text-sm text-text-secondary flex items-center gap-1.5">
             <GlobeAltIcon v-if="report.is_public" class="w-4 h-4 shrink-0 text-text-tertiary" />
-            <LockClosedIcon v-else class="w-4 h-4 shrink-0 text-text-tertiary" />
-            <span>{{ report.is_public ? 'Public' : 'Private' }}</span>
+            <LockClosedIcon
+                v-else-if="report.visibility === 'private'"
+                class="w-4 h-4 shrink-0 text-text-tertiary" />
+            <UserGroupIcon v-else class="w-4 h-4 shrink-0 text-text-tertiary" />
+            <span>{{ visibilityLabel }}</span>
         </div>
         <div class="whitespace-nowrap px-3 py-4 text-sm text-text-secondary">
             <span v-if="report.public_until">
