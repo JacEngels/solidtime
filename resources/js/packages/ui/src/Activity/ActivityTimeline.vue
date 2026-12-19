@@ -11,12 +11,22 @@ export interface TimelineEntry {
     color: string;
 }
 
+export interface TimelineSuggestion {
+    key: string;
+    start: number;
+    end: number;
+    label: string;
+    color: string;
+}
+
 const props = defineProps<{
     dayStart: number;
     dayEnd: number;
     blocks: TimelineBlock[];
     idle: Span[];
     entries: TimelineEntry[];
+    /** Suggested time entries, drawn dashed in the time entries lane */
+    suggestions?: TimelineSuggestion[];
     /** Dragged range */
     range: Span | null;
     /** Spans of the selected group, highlighted in the activity lane */
@@ -27,6 +37,7 @@ const props = defineProps<{
 const emit = defineEmits<{
     'select-range': [range: Span];
     'clear-range': [];
+    'select-suggestion': [key: string];
 }>();
 
 const PX_PER_MINUTE = 1.2;
@@ -112,8 +123,12 @@ const dragRange = computed<Span | null>(() => {
     return { start: Math.min(a, b), end: Math.max(a, b) };
 });
 
+// Element the press started on; pointer capture makes the release target the lanes
+let pressedElement: HTMLElement | null = null;
+
 function onPointerDown(event: PointerEvent) {
     if (event.button !== 0) return;
+    pressedElement = event.target as HTMLElement;
     dragStartY.value = yInLanes(event);
     dragCurrentY.value = dragStartY.value;
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
@@ -132,6 +147,12 @@ function onPointerUp(event: PointerEvent) {
     dragCurrentY.value = null;
     if (wasDrag && range && range.end > range.start) {
         emit('select-range', range);
+        return;
+    }
+    const suggestionKey =
+        pressedElement?.closest<HTMLElement>('[data-suggestion-key]')?.dataset.suggestionKey;
+    if (suggestionKey) {
+        emit('select-suggestion', suggestionKey);
         return;
     }
     // A click on a block selects that block; a click elsewhere clears the range
@@ -161,11 +182,11 @@ function blockTooltip(block: TimelineBlock): string {
     <div ref="scroller" class="relative overflow-y-auto" data-testid="activity_timeline">
         <div class="flex select-none" :style="{ height: height + 'px' }">
             <!-- Hours -->
-            <div class="relative w-14 shrink-0">
+            <div class="relative w-16 shrink-0">
                 <div
                     v-for="hour in hours"
                     :key="hour.top"
-                    class="absolute right-2 -translate-y-1/2 text-[11px] text-text-tertiary"
+                    class="absolute right-2 -translate-y-1/2 whitespace-nowrap text-[11px] text-text-tertiary"
                     :style="{ top: hour.top + 'px' }">
                     {{ hour.top === 0 ? '' : hour.label }}
                 </div>
@@ -227,6 +248,25 @@ function blockTooltip(block: TimelineBlock): string {
 
                 <!-- Time entries lane -->
                 <div class="relative flex-1">
+                    <div
+                        v-for="suggestion in suggestions ?? []"
+                        :key="suggestion.key"
+                        :data-suggestion-key="suggestion.key"
+                        data-testid="activity_suggestion_block"
+                        class="absolute inset-x-1 cursor-pointer overflow-hidden rounded-sm border border-dashed px-1.5 text-[11px] leading-4 text-text-secondary hover:text-text-primary"
+                        :style="{
+                            top: top(suggestion.start) + 'px',
+                            height: boxHeight(suggestion.start, suggestion.end) + 'px',
+                            borderColor: suggestion.color,
+                            backgroundColor: suggestion.color + '1a',
+                        }"
+                        :title="`Suggested: ${suggestion.label} · ${clock(suggestion.start)}–${clock(suggestion.end)}`">
+                        <span
+                            v-if="boxHeight(suggestion.start, suggestion.end) >= 14"
+                            class="block truncate">
+                            {{ suggestion.label }}
+                        </span>
+                    </div>
                     <div
                         v-for="entry in entries"
                         :key="entry.id"

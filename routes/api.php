@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Api\FallbackController;
 use App\Http\Controllers\Api\V1\ActivityController;
+use App\Http\Controllers\Api\V1\ActivityRuleController;
 use App\Http\Controllers\Api\V1\ApiTokenController;
 use App\Http\Controllers\Api\V1\ChartController;
 use App\Http\Controllers\Api\V1\ClientController;
@@ -172,6 +173,14 @@ Route::prefix('v1')->name('v1.')->group(static function (): void {
         });
 
         // Tag routes
+        // Activity rules (personal: only the rules of the authenticated user)
+        Route::name('activity-rules.')->prefix('/organizations/{organization}')->group(static function (): void {
+            Route::get('/activity-rules', [ActivityRuleController::class, 'index'])->name('index');
+            Route::post('/activity-rules', [ActivityRuleController::class, 'store'])->name('store');
+            Route::put('/activity-rules/{activityRule}', [ActivityRuleController::class, 'update'])->name('update')->whereUuid('activityRule');
+            Route::delete('/activity-rules/{activityRule}', [ActivityRuleController::class, 'destroy'])->name('destroy')->whereUuid('activityRule');
+        });
+
         Route::name('tags.')->prefix('/organizations/{organization}')->group(static function (): void {
             Route::get('/tags', [TagController::class, 'index'])->name('index');
             Route::post('/tags', [TagController::class, 'store'])->name('store')->middleware('check-organization-blocked');

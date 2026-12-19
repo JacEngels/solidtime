@@ -27,7 +27,10 @@ export interface ActivitySegment {
     end: number;
     appName: string;
     title: string;
+    /** Window title as uploaded, for matching rules */
+    rawTitle: string;
     domain: string | null;
+    url: string | null;
 }
 
 export type ActivityGroupKind = 'app' | 'website' | 'document';
@@ -121,7 +124,9 @@ export function buildSegments(
                 end: partEnd,
                 appName: activity.app_name,
                 title,
+                rawTitle: activity.window_title ?? '',
                 domain: activity.domain,
+                url: activity.url,
             });
         }
     }
