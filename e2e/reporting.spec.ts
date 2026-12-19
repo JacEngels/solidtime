@@ -772,6 +772,35 @@ test('test that CSV export triggers download', async ({ page, ctx }) => {
     await expect(page.getByText('Export Successful!')).toBeVisible();
 });
 
+test('test that client Excel export triggers download', async ({ page, ctx }) => {
+    const projectName = 'Client Export ' + Math.floor(Math.random() * 10000);
+
+    const project = await createProjectViaApi(ctx, { name: projectName });
+    await createTimeEntryViaApi(ctx, {
+        description: `Entry for ${projectName}`,
+        duration: '1h',
+        projectId: project.id,
+    });
+
+    await goToReporting(page);
+    await expect(page.getByRole('button', { name: 'Export' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Export' }).click();
+    const [exportResponse] = await Promise.all([
+        page.waitForResponse(
+            (response) =>
+                response.url().includes('/time-entries/aggregate/export-client') &&
+                response.status() === 200
+        ),
+        page.getByRole('menuitem', { name: /Export for client \(Excel\)/i }).click(),
+    ]);
+
+    const responseBody = await exportResponse.json();
+    expect(responseBody.download_url).toContain('.xlsx');
+
+    await expect(page.getByText('Export Successful!')).toBeVisible();
+});
+
 // ──────────────────────────────────────────────────
 // Group By Tests
 // ──────────────────────────────────────────────────
