@@ -35,7 +35,7 @@ class ReportResource extends BaseResource
             'shareable_link' => $this->resource->getShareableLink(),
             /** Who can see the report inside the app: "private" (only the creator) or "organization" */
             'visibility' => $this->resource->visibility->value,
-            /** @var string|null $user_id ID of the user that created the report */
+            /** ID of the user that created the report */
             'user_id' => $this->resource->user_id,
             /** Date when the report was created */
             'created_at' => $this->formatDateTime($this->resource->created_at),
