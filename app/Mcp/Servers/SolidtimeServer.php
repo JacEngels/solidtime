@@ -4,7 +4,13 @@ declare(strict_types=1);
 
 namespace App\Mcp\Servers;
 
+use App\Mcp\Tools\CreateClient;
+use App\Mcp\Tools\CreateProject;
+use App\Mcp\Tools\CreateTask;
 use App\Mcp\Tools\CreateTimeEntry;
+use App\Mcp\Tools\DeleteClient;
+use App\Mcp\Tools\DeleteProject;
+use App\Mcp\Tools\DeleteTask;
 use App\Mcp\Tools\DeleteTimeEntry;
 use App\Mcp\Tools\GetActiveTimer;
 use App\Mcp\Tools\ListClients;
@@ -16,6 +22,9 @@ use App\Mcp\Tools\ListTimeEntries;
 use App\Mcp\Tools\StartTimer;
 use App\Mcp\Tools\StopTimer;
 use App\Mcp\Tools\TimeReport;
+use App\Mcp\Tools\UpdateClient;
+use App\Mcp\Tools\UpdateProject;
+use App\Mcp\Tools\UpdateTask;
 use App\Mcp\Tools\UpdateTimeEntry;
 use Laravel\Mcp\Server;
 use Laravel\Mcp\Server\Attributes\Instructions;
@@ -30,7 +39,8 @@ Time tracking in solidtime: track time with timers or time entries on projects (
 - Look up IDs with list_projects, list_clients, list_tasks and list_tags before creating or filtering time entries.
 - Dates and times without an offset are in the timezone of the user; returned times are in the timezone of the user as well.
 - Use time_report for totals (e.g. hours per client or project this month) and list_time_entries for individual entries.
-- Confirm with the user before deleting time entries.
+- Projects, tasks and clients can be created, changed and deleted with the permissions of the user. Projects, tasks and clients that are still in use can not be deleted: archive them (projects, clients) or mark them as done (tasks) instead.
+- Confirm with the user before deleting anything.
 TEXT)]
 class SolidtimeServer extends Server
 {
@@ -48,6 +58,15 @@ class SolidtimeServer extends Server
         CreateTimeEntry::class,
         UpdateTimeEntry::class,
         DeleteTimeEntry::class,
+        CreateProject::class,
+        UpdateProject::class,
+        DeleteProject::class,
+        CreateTask::class,
+        UpdateTask::class,
+        DeleteTask::class,
+        CreateClient::class,
+        UpdateClient::class,
+        DeleteClient::class,
     ];
 
     protected array $resources = [];

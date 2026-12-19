@@ -284,6 +284,8 @@ class SolidtimeServerToolsTest extends TestCaseWithDatabase
         $this->assertSame([
             'list_organizations', 'list_projects', 'list_clients', 'list_tasks', 'list_tags', 'list_time_entries', 'time_report',
             'get_active_timer', 'start_timer', 'stop_timer', 'create_time_entry', 'update_time_entry', 'delete_time_entry',
+            'create_project', 'update_project', 'delete_project', 'create_task', 'update_task', 'delete_task',
+            'create_client', 'update_client', 'delete_client',
         ], array_column($items, 'name'));
     }
 }
