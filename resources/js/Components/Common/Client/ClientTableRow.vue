@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Client } from '@/packages/api/src';
+import type { Client, CustomField } from '@/packages/api/src';
 import { computed, ref } from 'vue';
 import { CheckCircleIcon, ArchiveBoxIcon } from '@heroicons/vue/24/outline';
 import {
@@ -13,6 +13,7 @@ import { useProjectsQuery } from '@/utils/useProjectsQuery';
 import TableRow from '@/Components/TableRow.vue';
 import ClientEditModal from '@/Components/Common/Client/ClientEditModal.vue';
 import { canUpdateClients, canDeleteClients } from '@/utils/permissions';
+import { useCustomFieldsQuery } from '@/utils/useCustomFields';
 import {
     ContextMenu,
     ContextMenuContent,
@@ -25,6 +26,8 @@ const { projects } = useProjectsQuery();
 
 const props = defineProps<{
     client: Client;
+    // Custom fields that have their own column; the other filled in fields are shown next to the name
+    tableCustomFields: CustomField[];
 }>();
 
 function deleteClient() {
@@ -37,10 +40,21 @@ const projectCount = computed(() => {
 
 function archiveClient() {
     useClientsStore().updateClient(props.client.id, {
-        ...props.client,
+        name: props.client.name,
         is_archived: !props.client.is_archived,
     });
 }
+
+const { customFields } = useCustomFieldsQuery('client');
+const customFieldValues = computed(() =>
+    customFields.value
+        .filter((field) => !field.show_in_table && !!props.client.custom_fields?.[field.key])
+        .map((field) => ({
+            key: field.key,
+            name: field.name,
+            value: props.client.custom_fields[field.key],
+        }))
+);
 
 const showEditModal = ref(false);
 </script>
@@ -54,6 +68,22 @@ const showEditModal = ref(false);
                     class="whitespace-nowrap flex items-center space-x-5 py-4 pr-3 text-sm font-medium text-text-primary pl-4 sm:pl-6 lg:pl-8 3xl:pl-12">
                     <span>
                         {{ client.name }}
+                    </span>
+                    <span
+                        v-for="field in customFieldValues"
+                        :key="field.key"
+                        :title="field.name"
+                        class="text-xs font-normal text-text-secondary">
+                        {{ field.name }}: {{ field.value }}
+                    </span>
+                </div>
+                <div
+                    v-for="field in tableCustomFields"
+                    :key="field.id"
+                    class="whitespace-nowrap flex items-center px-3 py-4 text-sm text-text-primary overflow-hidden"
+                    :data-testid="`client_custom_field_${field.key}`">
+                    <span class="truncate" :title="client.custom_fields?.[field.key] ?? ''">
+                        {{ client.custom_fields?.[field.key] ?? '' }}
                     </span>
                 </div>
                 <div

@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\ApiTokenController;
 use App\Http\Controllers\Api\V1\ChartController;
 use App\Http\Controllers\Api\V1\ClientController;
 use App\Http\Controllers\Api\V1\CurrencyController;
+use App\Http\Controllers\Api\V1\CustomFieldController;
 use App\Http\Controllers\Api\V1\ExportController;
 use App\Http\Controllers\Api\V1\GoalController;
 use App\Http\Controllers\Api\V1\ImportController;
@@ -169,8 +170,17 @@ Route::prefix('v1')->name('v1.')->group(static function (): void {
         Route::name('clients.')->prefix('/organizations/{organization}')->group(static function (): void {
             Route::get('/clients', [ClientController::class, 'index'])->name('index');
             Route::post('/clients', [ClientController::class, 'store'])->name('store')->middleware('check-organization-blocked');
+            Route::patch('/clients', [ClientController::class, 'updateMultiple'])->name('update-multiple')->middleware('check-organization-blocked');
             Route::put('/clients/{client}', [ClientController::class, 'update'])->name('update')->middleware('check-organization-blocked');
             Route::delete('/clients/{client}', [ClientController::class, 'destroy'])->name('destroy');
+        });
+
+        // Custom field routes
+        Route::name('custom-fields.')->prefix('/organizations/{organization}')->group(static function (): void {
+            Route::get('/custom-fields', [CustomFieldController::class, 'index'])->name('index');
+            Route::post('/custom-fields', [CustomFieldController::class, 'store'])->name('store')->middleware('check-organization-blocked');
+            Route::put('/custom-fields/{customField}', [CustomFieldController::class, 'update'])->name('update')->middleware('check-organization-blocked');
+            Route::delete('/custom-fields/{customField}', [CustomFieldController::class, 'destroy'])->name('destroy');
         });
 
         // Task routes

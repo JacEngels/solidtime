@@ -1,0 +1,66 @@
+# Builds docker/coolify/Dockerfile (the image Coolify builds on deploy), so a broken build shows up in CI.
+# On feature/maatwerk the image is also pushed to GHCR (ghcr.io/<owner>/solidtime:maatwerk and :maatwerk-<sha>).
+on:
+  push:
+    branches:
+      - feature/maatwerk
+  pull_request:
+    branches:
+      - feature/maatwerk
+  workflow_dispatch:
+
+permissions:
+  packages: write
+  contents: read
+
+concurrency:
+  group: build-maatwerk-${{ github.ref }}
+  cancel-in-progress: true
+
+name: Build - Maatwerk (Docker)
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - name: "Check out code"
+        uses: actions/checkout@v7
+
+      - name: "Image name"
+        id: info
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - name: "Docker meta"
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ steps.info.outputs.image }}
+          tags: |
+            type=raw,value=maatwerk
+            type=sha,prefix=maatwerk-
+
+      - name: "Login to GHCR"
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: "Set up Docker Buildx"
+        uses: docker/setup-buildx-action@v4
+
+      - name: "Build (and push on feature/maatwerk)"
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/coolify/Dockerfile
+          build-args: |
+            SOURCE_COMMIT=${{ github.sha }}
+          platforms: linux/amd64
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

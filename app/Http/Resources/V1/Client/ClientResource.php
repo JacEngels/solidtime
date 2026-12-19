@@ -16,7 +16,7 @@ class ClientResource extends BaseResource
     /**
      * Transform the resource into an array.
      *
-     * @return array<string, string|bool|int|null>
+     * @return array<string, string|bool|int|object|null>
      */
     public function toArray(Request $request): array
     {
@@ -25,6 +25,12 @@ class ClientResource extends BaseResource
             'id' => $this->resource->id,
             /** Name */
             'name' => $this->resource->name,
+            /**
+             * Values of the custom fields of the organization (custom field key => value)
+             *
+             * @var array<string, string>
+             */
+            'custom_fields' => (object) ($this->resource->custom_fields ?? []),
             /** Whether the client is archived */
             'is_archived' => $this->resource->is_archived,
             /** When the tag was created */

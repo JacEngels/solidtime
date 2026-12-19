@@ -28,14 +28,71 @@ const ClientResource = z
     .object({
         id: z.string(),
         name: z.string(),
+        custom_fields: z.record(z.string()),
         is_archived: z.boolean(),
         created_at: z.string(),
         updated_at: z.string(),
     })
     .passthrough();
-const ClientStoreRequest = z.object({ name: z.string().min(1).max(255) }).passthrough();
+const CustomFieldValues = z.record(z.union([z.string(), z.null()]));
+const ClientStoreRequest = z
+    .object({
+        name: z.string().min(1).max(255),
+        custom_fields: z.union([CustomFieldValues, z.null()]).optional(),
+    })
+    .passthrough();
+const ClientUpdateMultipleRequest = z
+    .object({
+        clients: z
+            .array(
+                z
+                    .object({
+                        id: z.string().uuid().optional(),
+                        name: z.string().max(255).optional(),
+                        custom_fields: CustomFieldValues,
+                    })
+                    .passthrough()
+            )
+            .min(1)
+            .max(500),
+    })
+    .passthrough();
 const ClientUpdateRequest = z
-    .object({ name: z.string().min(1).max(255), is_archived: z.boolean().optional() })
+    .object({
+        name: z.string().min(1).max(255),
+        is_archived: z.boolean().optional(),
+        custom_fields: z.union([CustomFieldValues, z.null()]).optional(),
+    })
+    .passthrough();
+const CustomFieldEntityType = z.literal('client');
+const CustomFieldResource = z
+    .object({
+        id: z.string(),
+        entity_type: CustomFieldEntityType,
+        key: z.string(),
+        name: z.string(),
+        is_unique: z.boolean(),
+        show_in_table: z.boolean(),
+        created_at: z.string(),
+        updated_at: z.string(),
+    })
+    .passthrough();
+const CustomFieldCollection = z.array(CustomFieldResource);
+const CustomFieldStoreRequest = z
+    .object({
+        entity_type: CustomFieldEntityType,
+        key: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/),
+        name: z.string().min(1).max(255),
+        is_unique: z.boolean().optional(),
+        show_in_table: z.boolean().optional(),
+    })
+    .passthrough();
+const CustomFieldUpdateRequest = z
+    .object({
+        name: z.string().min(1).max(255),
+        is_unique: z.boolean().optional(),
+        show_in_table: z.boolean().optional(),
+    })
     .passthrough();
 const DestroyWithPasswordRequest = z
     .object({
@@ -888,7 +945,14 @@ export const schemas = {
     ApiTokenWithAccessTokenResource,
     ClientResource,
     ClientStoreRequest,
+    ClientUpdateMultipleRequest,
     ClientUpdateRequest,
+    CustomFieldValues,
+    CustomFieldEntityType,
+    CustomFieldResource,
+    CustomFieldCollection,
+    CustomFieldStoreRequest,
+    CustomFieldUpdateRequest,
     ExportType,
     ExportStatus,
     ExportResource,
@@ -1468,6 +1532,11 @@ const endpoints1 = makeApi([
                 type: 'Query',
                 schema: z.enum(['true', 'false', 'all']).optional(),
             },
+            {
+                name: 'custom_fields',
+                type: 'Query',
+                schema: z.record(z.string().max(255)).optional(),
+            },
         ],
         response: z
             .object({
@@ -1545,6 +1614,66 @@ const endpoints1 = makeApi([
             },
         ],
         response: z.object({ data: ClientResource }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'patch',
+        path: '/v1/organizations/:organization/clients',
+        alias: 'updateMultipleClients',
+        description: `Intended for bulk updates, e.g. setting the debtor numbers of all clients. The clients are identified by id or (exact) name.
+Only the given custom field keys are changed, null or an empty string removes a value.
+Clients that can not be found or whose unique values are already used by another client are reported in &#x60;error&#x60;.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: ClientUpdateMultipleRequest,
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z
+            .object({
+                success: z.array(z.string()),
+                error: z.array(
+                    z
+                        .object({
+                            index: z.number().int(),
+                            id: z.union([z.string(), z.null()]),
+                            name: z.union([z.string(), z.null()]),
+                            message: z.string(),
+                        })
+                        .passthrough()
+                ),
+            })
+            .passthrough(),
         errors: [
             {
                 status: 401,
@@ -1928,6 +2057,179 @@ the download endpoint to get the download URL once the export is completed.`,
                 ),
             })
             .passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'get',
+        path: '/v1/organizations/:organization/custom-fields',
+        alias: 'getCustomFields',
+        description: `Returns the custom field definitions of the organization (not paginated).`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'entity_type',
+                type: 'Query',
+                schema: z.literal('client').optional(),
+            },
+        ],
+        response: z.object({ data: CustomFieldCollection }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/custom-fields',
+        alias: 'createCustomField',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: CustomFieldStoreRequest,
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: CustomFieldResource }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'put',
+        path: '/v1/organizations/:organization/custom-fields/:customField',
+        alias: 'updateCustomField',
+        description: `The key and entity type can not be changed.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: CustomFieldUpdateRequest,
+            },
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'customField',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.object({ data: CustomFieldResource }).passthrough(),
+        errors: [
+            {
+                status: 401,
+                description: `Unauthenticated`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 403,
+                description: `Authorization error`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 404,
+                description: `Not found`,
+                schema: z.object({ message: z.string() }).passthrough(),
+            },
+            {
+                status: 422,
+                description: `Validation error`,
+                schema: z
+                    .object({ message: z.string(), errors: z.record(z.array(z.string())) })
+                    .passthrough(),
+            },
+        ],
+    },
+    {
+        method: 'delete',
+        path: '/v1/organizations/:organization/custom-fields/:customField',
+        alias: 'deleteCustomField',
+        description: `Also removes the values of this custom field from all entities.`,
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'organization',
+                type: 'Path',
+                schema: z.string(),
+            },
+            {
+                name: 'customField',
+                type: 'Path',
+                schema: z.string(),
+            },
+        ],
+        response: z.void(),
         errors: [
             {
                 status: 401,

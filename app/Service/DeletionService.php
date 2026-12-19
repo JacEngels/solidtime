@@ -9,6 +9,7 @@ use App\Events\BeforeOrganizationDeletion;
 use App\Events\BeforeUserDeletion;
 use App\Exceptions\Api\CanNotDeleteUserWhoIsOwnerOfOrganizationWithMultipleMembers;
 use App\Models\Client;
+use App\Models\CustomField;
 use App\Models\Export;
 use App\Models\Goal;
 use App\Models\Import;
@@ -76,6 +77,9 @@ class DeletionService
 
         // Delete all clients
         Client::query()->whereBelongsTo($organization, 'organization')->delete();
+
+        // Delete all custom field definitions
+        CustomField::query()->whereBelongsTo($organization, 'organization')->delete();
 
         // Delete all reports
         Report::query()->whereBelongsTo($organization, 'organization')->delete();

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Models\Client;
+use App\Models\CustomField;
 use App\Models\FailedJob;
 use App\Models\Member;
 use App\Models\Organization;
@@ -59,7 +60,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        if ($this->app->environment('local')) {
+        // Telescope is a dev dependency: only register it when it is installed (not in the production image)
+        if ($this->app->environment('local') && class_exists(\Laravel\Telescope\TelescopeServiceProvider::class)) {
             $this->app->register(\Laravel\Telescope\TelescopeServiceProvider::class);
             $this->app->register(TelescopeServiceProvider::class);
         }
@@ -70,6 +72,7 @@ class AppServiceProvider extends ServiceProvider
         Model::preventAccessingMissingAttributes(! $this->app->isProduction());
         Relation::enforceMorphMap([
             'client' => Client::class,
+            'custom-field' => CustomField::class,
             'failed-job' => FailedJob::class,
             'membership' => Member::class,
             'organization' => Organization::class,
