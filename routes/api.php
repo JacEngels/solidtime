@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\V1\ExportController;
 use App\Http\Controllers\Api\V1\GoalController;
 use App\Http\Controllers\Api\V1\ImportController;
 use App\Http\Controllers\Api\V1\InvitationController;
+use App\Http\Controllers\Api\V1\MaintenanceTimerController;
 use App\Http\Controllers\Api\V1\MemberController;
 use App\Http\Controllers\Api\V1\OrganizationController;
 use App\Http\Controllers\Api\V1\ProjectController;
@@ -176,6 +177,13 @@ Route::prefix('v1')->name('v1.')->group(static function (): void {
         });
 
         // Tag routes
+        // Maintenance timer (browser extension in the WordPress admin bar)
+        Route::name('maintenance-timer.')->prefix('/organizations/{organization}')->group(static function (): void {
+            Route::get('/maintenance-timer', [MaintenanceTimerController::class, 'show'])->name('show');
+            Route::post('/maintenance-timer', [MaintenanceTimerController::class, 'start'])->name('start')->middleware('check-organization-blocked');
+            Route::post('/maintenance-timer/stop', [MaintenanceTimerController::class, 'stop'])->name('stop');
+        });
+
         // Activity rules (personal: only the rules of the authenticated user)
         Route::name('activity-rules.')->prefix('/organizations/{organization}')->group(static function (): void {
             Route::get('/activity-rules', [ActivityRuleController::class, 'index'])->name('index');
