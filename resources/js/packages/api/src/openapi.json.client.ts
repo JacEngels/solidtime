@@ -6325,6 +6325,46 @@ const ActivitySettingsUpdateRequest = z
     .partial()
     .passthrough();
 
+const ActivityRuleMatch = z.enum(['equals', 'contains', 'starts_with']);
+const ActivityRuleResource = z
+    .object({
+        id: z.string(),
+        organization_id: z.string(),
+        project_id: z.union([z.string(), z.null()]),
+        task_id: z.union([z.string(), z.null()]),
+        description: z.union([z.string(), z.null()]),
+        billable: z.union([z.boolean(), z.null()]),
+        app_pattern: z.union([z.string(), z.null()]),
+        app_match: ActivityRuleMatch,
+        title_pattern: z.union([z.string(), z.null()]),
+        title_match: ActivityRuleMatch,
+        url_pattern: z.union([z.string(), z.null()]),
+        url_match: ActivityRuleMatch,
+        priority: z.number().int(),
+        merge_gap_minutes: z.number().int(),
+        min_duration_minutes: z.number().int(),
+        created_at: z.union([z.string(), z.null()]),
+    })
+    .passthrough();
+const ActivityRuleStoreRequest = z
+    .object({
+        project_id: z.union([z.string(), z.null()]),
+        task_id: z.union([z.string(), z.null()]),
+        description: z.union([z.string(), z.null()]),
+        billable: z.union([z.boolean(), z.null()]),
+        app_pattern: z.union([z.string(), z.null()]),
+        app_match: z.union([ActivityRuleMatch, z.null()]),
+        title_pattern: z.union([z.string(), z.null()]),
+        title_match: z.union([ActivityRuleMatch, z.null()]),
+        url_pattern: z.union([z.string(), z.null()]),
+        url_match: z.union([ActivityRuleMatch, z.null()]),
+        priority: z.union([z.number().int(), z.null()]),
+        merge_gap_minutes: z.union([z.number().int(), z.null()]),
+        min_duration_minutes: z.union([z.number().int(), z.null()]),
+    })
+    .partial()
+    .passthrough();
+
 const activityErrors = [
     {
         status: 401,
@@ -6440,6 +6480,52 @@ const endpoints5 = makeApi([
                 type: 'Path',
                 schema: z.string(),
             },
+        ],
+        response: z.void(),
+        errors: [...activityErrors],
+    },
+    {
+        method: 'get',
+        path: '/v1/organizations/:organization/activity-rules',
+        alias: 'getMyActivityRules',
+        requestFormat: 'json',
+        parameters: [{ name: 'organization', type: 'Path', schema: z.string() }],
+        response: z.object({ data: z.array(ActivityRuleResource) }).passthrough(),
+        errors: [...activityErrors],
+    },
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/activity-rules',
+        alias: 'createMyActivityRule',
+        requestFormat: 'json',
+        parameters: [
+            { name: 'body', type: 'Body', schema: ActivityRuleStoreRequest },
+            { name: 'organization', type: 'Path', schema: z.string() },
+        ],
+        response: z.object({ data: ActivityRuleResource }).passthrough(),
+        errors: [...activityErrors],
+    },
+    {
+        method: 'put',
+        path: '/v1/organizations/:organization/activity-rules/:activityRule',
+        alias: 'updateMyActivityRule',
+        requestFormat: 'json',
+        parameters: [
+            { name: 'body', type: 'Body', schema: ActivityRuleStoreRequest },
+            { name: 'organization', type: 'Path', schema: z.string() },
+            { name: 'activityRule', type: 'Path', schema: z.string() },
+        ],
+        response: z.object({ data: ActivityRuleResource }).passthrough(),
+        errors: [...activityErrors],
+    },
+    {
+        method: 'delete',
+        path: '/v1/organizations/:organization/activity-rules/:activityRule',
+        alias: 'deleteMyActivityRule',
+        requestFormat: 'json',
+        parameters: [
+            { name: 'organization', type: 'Path', schema: z.string() },
+            { name: 'activityRule', type: 'Path', schema: z.string() },
         ],
         response: z.void(),
         errors: [...activityErrors],
