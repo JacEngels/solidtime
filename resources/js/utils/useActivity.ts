@@ -89,6 +89,48 @@ export function useActivityIconsQuery() {
     });
 }
 
+const FAVICON_CHUNK = 5;
+// Domains whose favicon was already requested in this browser session
+const requestedFavicons = new Set<string>();
+
+/**
+ * Returns a function that asks the server to fetch the favicons of domains that have
+ * no icon yet (each domain at most once per session) and adds them to the icons.
+ */
+export function useFetchMissingFavicons() {
+    const queryClient = useQueryClient();
+    return (domains: string[], icons: Record<string, string>) =>
+        fetchMissingFavicons(queryClient, domains, icons);
+}
+
+async function fetchMissingFavicons(
+    queryClient: ReturnType<typeof useQueryClient>,
+    domains: string[],
+    icons: Record<string, string>
+): Promise<void> {
+    const missing = [...new Set(domains)].filter(
+        (domain) => !icons[iconKey('domain', domain)] && !requestedFavicons.has(domain)
+    );
+    if (!missing.length) return;
+    missing.forEach((domain) => requestedFavicons.add(domain));
+    // Small requests, so a slow website does not hold up the others for long
+    for (let i = 0; i < missing.length; i += FAVICON_CHUNK) {
+        try {
+            const fetched = (
+                await api.fetchMyActivityFavicons({ domains: missing.slice(i, i + FAVICON_CHUNK) })
+            ).data;
+            if (!fetched.length) continue;
+            queryClient.setQueryData<Record<string, string>>(['activity', 'icons'], (current) => {
+                const next = { ...(current ?? {}) };
+                for (const icon of fetched) next[iconKey('domain', icon.name)] = icon.icon;
+                return next;
+            });
+        } catch {
+            // Favicons are optional; the list shows a coloured letter instead
+        }
+    }
+}
+
 export function useActivityDevicesQuery() {
     return useQuery({
         queryKey: DEVICES_KEY,

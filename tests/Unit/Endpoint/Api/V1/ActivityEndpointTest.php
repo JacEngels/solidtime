@@ -13,12 +13,16 @@ use App\Models\Activity\ActivityIdlePeriod;
 use App\Models\Activity\ActivitySettings;
 use App\Models\User;
 use App\Service\Activity\ActivityService;
+use App\Service\Activity\FaviconService;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Laravel\Passport\Passport;
 use PHPUnit\Framework\Attributes\UsesClass;
 
 #[UsesClass(ActivityController::class)]
 #[UsesClass(ActivityService::class)]
+#[UsesClass(FaviconService::class)]
 class ActivityEndpointTest extends ApiEndpointTestAbstract
 {
     private function enable(User $user, array $attributes = []): ActivitySettings
@@ -389,5 +393,94 @@ class ActivityEndpointTest extends ApiEndpointTestAbstract
         $this->assertSame(2, $countAfterPeriod);
         $all->assertOk();
         $this->assertSame([$othersIcon->id], ActivityIcon::query()->pluck('id')->all());
+    }
+
+    /**
+     * @param  array<string, array<int, string>>  $dns
+     */
+    private function fakeDns(array $dns): void
+    {
+        $this->app->instance(FaviconService::class, new FaviconService(fn (string $host): array => $dns[$host] ?? []));
+    }
+
+    public function test_favicons_are_fetched_for_domains_of_the_own_activity(): void
+    {
+        // Arrange
+        Cache::flush();
+        $data = $this->createUserWithRole(Role::Employee);
+        $device = ActivityDevice::factory()->forUser($data->user)->create();
+        Activity::factory()->forDevice($device)->create(['domain' => 'example.com', 'url' => 'https://example.com/']);
+        Activity::factory()->forDevice($device)->create(['domain' => 'plain.test', 'url' => 'https://plain.test/']);
+        $this->fakeDns(['example.com' => ['93.184.216.34'], 'cdn.example.com' => ['93.184.216.35'], 'plain.test' => ['93.184.216.36']]);
+        $png = "\x89PNG\r\n\x1a\nicon";
+        Http::fake([
+            'https://example.com/' => Http::response('<html><head><link rel="apple-touch-icon" href="/big.png"><link rel="icon" sizes="32x32" href="//cdn.example.com/icon.png"></head></html>', 200, ['Content-Type' => 'text/html']),
+            'https://cdn.example.com/icon.png' => Http::response($png, 200, ['Content-Type' => 'image/png']),
+            // No icon links: falls back to /favicon.ico, served with a wrong content type
+            'https://plain.test/' => Http::response('<html></html>', 200, ['Content-Type' => 'text/html']),
+            'https://plain.test/favicon.ico' => Http::response("\x00\x00\x01\x00ico", 200, ['Content-Type' => 'application/octet-stream']),
+        ]);
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->postJson(route('api.v1.users.activities.fetch-favicons'), ['domains' => ['example.com', 'Plain.test']]);
+        $requests = Http::recorded()->count();
+        $again = $this->postJson(route('api.v1.users.activities.fetch-favicons'), ['domains' => ['example.com']]);
+
+        // Assert
+        $response->assertOk();
+        $response->assertJsonCount(2, 'data');
+        $response->assertJsonPath('data.0.name', 'example.com');
+        $response->assertJsonPath('data.0.icon', 'data:image/png;base64,'.base64_encode($png));
+        $response->assertJsonPath('data.1.name', 'plain.test');
+        $response->assertJsonPath('data.1.icon', 'data:image/x-icon;base64,'.base64_encode("\x00\x00\x01\x00ico"));
+        $again->assertOk();
+        $again->assertJsonCount(1, 'data');
+        $this->assertSame($requests, Http::recorded()->count());
+    }
+
+    public function test_favicons_are_not_fetched_for_foreign_domains_or_private_hosts(): void
+    {
+        // Arrange
+        Cache::flush();
+        $data = $this->createUserWithRole(Role::Employee);
+        $device = ActivityDevice::factory()->forUser($data->user)->create();
+        Activity::factory()->forDevice($device)->create(['domain' => 'intranet.test', 'url' => 'https://intranet.test/']);
+        $otherDevice = ActivityDevice::factory()->create();
+        Activity::factory()->forDevice($otherDevice)->create(['domain' => 'example.com', 'url' => 'https://example.com/']);
+        $this->fakeDns(['intranet.test' => ['10.0.0.5'], 'example.com' => ['93.184.216.34']]);
+        Http::fake();
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->postJson(route('api.v1.users.activities.fetch-favicons'), ['domains' => ['intranet.test', 'example.com']]);
+
+        // Assert
+        $response->assertOk();
+        $response->assertJsonCount(0, 'data');
+        Http::assertNothingSent();
+        $this->assertSame(0, ActivityIcon::query()->count());
+    }
+
+    public function test_favicon_redirects_to_private_hosts_are_not_followed(): void
+    {
+        // Arrange
+        Cache::flush();
+        $data = $this->createUserWithRole(Role::Employee);
+        $device = ActivityDevice::factory()->forUser($data->user)->create();
+        Activity::factory()->forDevice($device)->create(['domain' => 'example.com', 'url' => 'https://example.com/']);
+        $this->fakeDns(['example.com' => ['93.184.216.34'], 'internal.test' => ['127.0.0.1']]);
+        Http::fake([
+            'https://example.com/*' => Http::response('', 302, ['Location' => 'https://internal.test/secret']),
+        ]);
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->postJson(route('api.v1.users.activities.fetch-favicons'), ['domains' => ['example.com']]);
+
+        // Assert
+        $response->assertOk();
+        $response->assertJsonCount(0, 'data');
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), 'internal.test'));
     }
 }

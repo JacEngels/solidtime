@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Exceptions\Api\ActivityTrackingDisabledApiException;
 use App\Http\Requests\V1\Activity\ActivityBatchStoreRequest;
 use App\Http\Requests\V1\Activity\ActivityDestroyRequest;
+use App\Http\Requests\V1\Activity\ActivityFaviconsFetchRequest;
 use App\Http\Requests\V1\Activity\ActivityIconsStoreRequest;
 use App\Http\Requests\V1\Activity\ActivityIndexRequest;
 use App\Http\Requests\V1\Activity\ActivitySettingsUpdateRequest;
@@ -21,9 +22,11 @@ use App\Models\Activity\ActivityIcon;
 use App\Models\Activity\ActivityIdlePeriod;
 use App\Models\Activity\ActivitySettings;
 use App\Service\Activity\ActivityService;
+use App\Service\Activity\FaviconService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 /**
@@ -32,6 +35,8 @@ use Illuminate\Support\Str;
  */
 class ActivityController extends Controller
 {
+    private const int FAVICON_TIME_BUDGET_SECONDS = 8;
+
     /**
      * Get the activity tracking settings of the authenticated user
      *
@@ -265,5 +270,78 @@ class ActivityController extends Controller
                 'stored' => count($rows),
             ],
         ];
+    }
+
+    /**
+     * Fetch the favicons of websites in the activity of the authenticated user
+     *
+     * The server downloads the favicon of each domain that appears in the activity of the user and has no icon yet,
+     * stores it and returns all stored favicons of the requested domains. Domains without a favicon are tried again
+     * after a day. The request spends at most a few seconds on fetching; remaining domains can be requested again.
+     *
+     * @operationId fetchMyActivityFavicons
+     */
+    public function fetchFavicons(ActivityFaviconsFetchRequest $request, FaviconService $faviconService): AnonymousResourceCollection
+    {
+        $user = $this->user();
+        $domains = $request->getDomains();
+
+        // Only domains of the user's own activity are fetched, so the endpoint can not be used to contact arbitrary hosts
+        $ownDomains = Activity::query()
+            ->whereBelongsTo($user, 'user')
+            ->whereIn('domain', $domains)
+            ->distinct()
+            ->pluck('domain')
+            ->all();
+        $existing = ActivityIcon::query()
+            ->whereBelongsTo($user, 'user')
+            ->where('kind', ActivityIcon::KIND_DOMAIN)
+            ->whereIn('name', $ownDomains)
+            ->pluck('name')
+            ->all();
+
+        $now = now();
+        // Slow websites must not block the request for long; the rest is fetched on a later request
+        $deadline = microtime(true) + self::FAVICON_TIME_BUDGET_SECONDS;
+        foreach (array_diff($ownDomains, $existing) as $domain) {
+            if (! is_string($domain) || ! $faviconService->isValidDomain($domain)) {
+                continue;
+            }
+            if (microtime(true) > $deadline) {
+                break;
+            }
+            // Favicons are the same for every user, so they are cached across users
+            $icon = Cache::get('activity_favicon:'.$domain);
+            if ($icon === null) {
+                if (Cache::has('activity_favicon_miss:'.$domain)) {
+                    continue;
+                }
+                $icon = $faviconService->fetch($domain);
+                if ($icon === null) {
+                    Cache::put('activity_favicon_miss:'.$domain, true, now()->addDay());
+
+                    continue;
+                }
+                Cache::put('activity_favicon:'.$domain, $icon, now()->addWeek());
+            }
+            ActivityIcon::query()->insertOrIgnore([[
+                'id' => (string) Str::uuid(),
+                'user_id' => $user->getKey(),
+                'kind' => ActivityIcon::KIND_DOMAIN,
+                'name' => $domain,
+                'icon' => $icon,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]]);
+        }
+
+        $icons = ActivityIcon::query()
+            ->whereBelongsTo($user, 'user')
+            ->where('kind', ActivityIcon::KIND_DOMAIN)
+            ->whereIn('name', $domains)
+            ->orderBy('name')
+            ->get();
+
+        return ActivityIconResource::collection($icons);
     }
 }

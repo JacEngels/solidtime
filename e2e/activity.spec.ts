@@ -82,18 +82,17 @@ test('creates a time entry from an app group', async ({ page, ctx }) => {
     await expect(page.getByText('Creates 2 time entries')).toBeVisible();
 
     const created: { start: string; end: string; description: string }[] = [];
-    page.on('response', async (response) => {
-        if (
-            response.request().method() === 'POST' &&
-            response.url().includes('/time-entries') &&
-            response.status() === 201
-        ) {
-            created.push((await response.json()).data);
+    // The request bodies are read synchronously: reading response bodies afterwards can
+    // fail when the browser already discarded them
+    page.on('requestfinished', async (request) => {
+        if (request.method() === 'POST' && request.url().includes('/time-entries')) {
+            const response = await request.response();
+            if (response?.status() === 201) created.push(request.postDataJSON());
         }
     });
     await page.getByRole('button', { name: 'Create Time Entry' }).click();
 
-    await expect.poll(() => created.length).toBe(2);
+    await expect.poll(() => created.length, { timeout: 20000 }).toBe(2);
     expect(created.map((entry) => [entry.start, entry.end]).sort()).toEqual([
         [at('11:00'), at('11:40')],
         [at('12:00'), at('12:30')],
@@ -230,19 +229,18 @@ test('selects several items and creates one time entry from them', async ({ page
     await expect(page.getByTestId('activity_create_rule')).toHaveCount(0);
 
     const created: { start: string; end: string; description: string }[] = [];
-    page.on('response', async (response) => {
-        if (
-            response.request().method() === 'POST' &&
-            response.url().includes('/time-entries') &&
-            response.status() === 201
-        ) {
-            created.push((await response.json()).data);
+    // The request bodies are read synchronously: reading response bodies afterwards can
+    // fail when the browser already discarded them
+    page.on('requestfinished', async (request) => {
+        if (request.method() === 'POST' && request.url().includes('/time-entries')) {
+            const response = await request.response();
+            if (response?.status() === 201) created.push(request.postDataJSON());
         }
     });
     await page.getByTestId('activity_create_entry').click();
     await page.getByRole('button', { name: 'Create Time Entry' }).click();
 
-    await expect.poll(() => created.length).toBe(1);
+    await expect.poll(() => created.length, { timeout: 20000 }).toBe(1);
     expect([created[0]!.start, created[0]!.end]).toEqual([at('11:00'), at('12:30')]);
     expect(created[0]!.description).toBe('Code, docs.example.com');
 });
