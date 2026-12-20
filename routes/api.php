@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Api\FallbackController;
+use App\Http\Controllers\Api\V1\ActivityController;
+use App\Http\Controllers\Api\V1\ActivityRuleController;
 use App\Http\Controllers\Api\V1\ApiTokenController;
 use App\Http\Controllers\Api\V1\ChartController;
 use App\Http\Controllers\Api\V1\ClientController;
@@ -85,6 +87,17 @@ Route::prefix('v1')->name('v1.')->group(static function (): void {
             Route::get('/users/me/memberships', [UserMembershipController::class, 'myMemberships'])->name('my-memberships');
         });
 
+        // Activity tracking of the authenticated user (only visible to the user themself)
+        Route::name('users.activities.')->group(static function (): void {
+            Route::get('/users/me/activity-settings', [ActivityController::class, 'settings'])->name('settings');
+            Route::put('/users/me/activity-settings', [ActivityController::class, 'updateSettings'])->name('update-settings');
+            Route::get('/users/me/activities', [ActivityController::class, 'index'])->name('index');
+            Route::post('/users/me/activities/batch', [ActivityController::class, 'storeBatch'])->name('store-batch');
+            Route::delete('/users/me/activities', [ActivityController::class, 'destroy'])->name('destroy');
+            Route::get('/users/me/activity-devices', [ActivityController::class, 'devices'])->name('devices');
+            Route::delete('/users/me/activity-devices/{device}', [ActivityController::class, 'destroyDevice'])->name('destroy-device')->whereUuid('device');
+        });
+
         // Invitation routes
         Route::name('invitations.')->prefix('/organizations/{organization}')->group(static function (): void {
             Route::get('/invitations', [InvitationController::class, 'index'])->name('index');
@@ -160,6 +173,14 @@ Route::prefix('v1')->name('v1.')->group(static function (): void {
         });
 
         // Tag routes
+        // Activity rules (personal: only the rules of the authenticated user)
+        Route::name('activity-rules.')->prefix('/organizations/{organization}')->group(static function (): void {
+            Route::get('/activity-rules', [ActivityRuleController::class, 'index'])->name('index');
+            Route::post('/activity-rules', [ActivityRuleController::class, 'store'])->name('store');
+            Route::put('/activity-rules/{activityRule}', [ActivityRuleController::class, 'update'])->name('update')->whereUuid('activityRule');
+            Route::delete('/activity-rules/{activityRule}', [ActivityRuleController::class, 'destroy'])->name('destroy')->whereUuid('activityRule');
+        });
+
         Route::name('tags.')->prefix('/organizations/{organization}')->group(static function (): void {
             Route::get('/tags', [TagController::class, 'index'])->name('index');
             Route::post('/tags', [TagController::class, 'store'])->name('store')->middleware('check-organization-blocked');
