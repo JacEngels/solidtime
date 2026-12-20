@@ -65,6 +65,10 @@ Route::middleware([
         return Inertia::render('ReportingShared');
     })->name('reporting.shared');
 
+    Route::get('/dashboards', function () {
+        return Inertia::render('Dashboards');
+    })->name('dashboards');
+
     Route::get('/goals', function () {
         return Inertia::render('Goals');
     })->name('goals');
