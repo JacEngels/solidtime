@@ -6519,6 +6519,23 @@ const endpoints5 = makeApi([
         errors: [...activityErrors],
     },
     {
+        method: 'post',
+        path: '/v1/users/me/activity-icons/favicons',
+        alias: 'fetchMyActivityFavicons',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: z
+                    .object({ domains: z.array(z.string().max(253)).min(1).max(20) })
+                    .passthrough(),
+            },
+        ],
+        response: z.object({ data: z.array(ActivityIconResource) }).passthrough(),
+        errors: [...activityErrors],
+    },
+    {
         method: 'delete',
         path: '/v1/users/me/activity-devices/:device',
         alias: 'deleteMyActivityDevice',

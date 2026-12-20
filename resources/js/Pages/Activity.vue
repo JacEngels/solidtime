@@ -71,6 +71,7 @@ import {
     useActivitySettingsQuery,
     useDeleteActivityRuleMutation,
     useDismissedSuggestions,
+    useFetchMissingFavicons,
     useSaveActivityRuleMutation,
 } from '@/utils/useActivity';
 import {
@@ -158,8 +159,22 @@ const segments = computed(() =>
 );
 const blocks = computed(() => buildTimelineBlocks(segments.value));
 
-const { data: iconsData } = useActivityIconsQuery();
+const { data: iconsData, isSuccess: iconsLoaded } = useActivityIconsQuery();
 const icons = computed(() => iconsData.value ?? {});
+
+// Websites without a favicon get one fetched by the server
+const fetchMissingFavicons = useFetchMissingFavicons();
+watch(
+    [segments, iconsLoaded],
+    () => {
+        if (!iconsLoaded.value) return;
+        const domains = segments.value
+            .map((segment) => segment.domain)
+            .filter((domain): domain is string => !!domain);
+        void fetchMissingFavicons(domains, icons.value);
+    },
+    { immediate: true }
+);
 
 const entries = computed<TimelineEntry[]>(() =>
     (timeEntryData.value?.data ?? [])

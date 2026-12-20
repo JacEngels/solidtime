@@ -97,6 +97,7 @@ Route::prefix('v1')->name('v1.')->group(static function (): void {
             Route::get('/users/me/activity-devices', [ActivityController::class, 'devices'])->name('devices');
             Route::get('/users/me/activity-icons', [ActivityController::class, 'icons'])->name('icons');
             Route::put('/users/me/activity-icons', [ActivityController::class, 'storeIcons'])->name('store-icons');
+            Route::post('/users/me/activity-icons/favicons', [ActivityController::class, 'fetchFavicons'])->name('fetch-favicons')->middleware('throttle:30,1');
             Route::delete('/users/me/activity-devices/{device}', [ActivityController::class, 'destroyDevice'])->name('destroy-device')->whereUuid('device');
         });
 
