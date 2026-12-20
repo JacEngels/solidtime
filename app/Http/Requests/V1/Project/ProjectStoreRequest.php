@@ -71,6 +71,13 @@ class ProjectStoreRequest extends BaseFormRequest
                     return $builder->whereBelongsTo($this->organization, 'organization');
                 })->uuid(),
             ],
+            // Budget in cents (example: 500000 means 5000.00 in the organization's currency)
+            'budget' => array_merge(
+                [
+                    'nullable',
+                ],
+                $this->moneyRules(true)
+            ),
             // Estimated time in seconds
             'estimated_time' => [
                 'nullable',
@@ -102,5 +109,12 @@ class ProjectStoreRequest extends BaseFormRequest
         $input = $this->input('estimated_time');
 
         return $input !== null && $input !== 0 ? (int) $this->input('estimated_time') : null;
+    }
+
+    public function getBudget(): ?int
+    {
+        $input = $this->input('budget');
+
+        return $input !== null && $input !== 0 ? (int) $input : null;
     }
 }

@@ -44,6 +44,8 @@ class ProjectResource extends BaseResource
             'billable_rate' => $this->showBillableRate ? $this->resource->billable_rate : null,
             /** Project time entries billable default */
             'is_billable' => $this->resource->is_billable,
+            /** Budget in cents, only for members that can see billable rates */
+            'budget' => $this->showBillableRate ? $this->resource->budget : null,
             /** Estimated time in seconds */
             'estimated_time' => $this->resource->estimated_time,
             /** Spent time on this project in seconds (sum of the duration of all associated time entries, excl. still running time entries) */

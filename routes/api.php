@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\ChartController;
 use App\Http\Controllers\Api\V1\ClientController;
 use App\Http\Controllers\Api\V1\CurrencyController;
 use App\Http\Controllers\Api\V1\CustomFieldController;
+use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\ExportController;
 use App\Http\Controllers\Api\V1\GoalController;
 use App\Http\Controllers\Api\V1\ImportController;
@@ -177,6 +178,11 @@ Route::prefix('v1')->name('v1.')->group(static function (): void {
         });
 
         // Tag routes
+        // Dashboards (week, project and month)
+        Route::name('dashboard.')->prefix('/organizations/{organization}')->group(static function (): void {
+            Route::get('/dashboard-entries', [DashboardController::class, 'entries'])->name('entries');
+        });
+
         // Maintenance timer (browser extension in the WordPress admin bar)
         Route::name('maintenance-timer.')->prefix('/organizations/{organization}')->group(static function (): void {
             Route::get('/maintenance-timer', [MaintenanceTimerController::class, 'show'])->name('show');
