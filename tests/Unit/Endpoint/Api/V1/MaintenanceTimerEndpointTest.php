@@ -123,4 +123,45 @@ class MaintenanceTimerEndpointTest extends ApiEndpointTestAbstract
         $response->assertForbidden();
         $this->assertSame(0, TimeEntry::query()->count());
     }
+
+    public function test_the_running_timer_is_shown_with_its_project_and_can_be_stopped(): void
+    {
+        // Arrange
+        Carbon::setTestNow('2026-03-02 10:00:00');
+        $data = $this->createUserWithRole(Role::Employee);
+        $project = Project::factory()->forOrganization($data->organization)->create(['name' => 'Onderhoud: example.com', 'is_public' => false]);
+        $running = TimeEntry::factory()->forMember($data->member)->forProject($project)->active()->create(['start' => '2026-03-02 09:00:00']);
+        Passport::actingAs($data->user);
+
+        // Act
+        $shown = $this->getJson(route('api.v1.maintenance-timer.show', [$data->organization->getKey()]));
+        $stopped = $this->postJson(route('api.v1.maintenance-timer.stop', [$data->organization->getKey()]));
+        $empty = $this->getJson(route('api.v1.maintenance-timer.show', [$data->organization->getKey()]));
+
+        // Assert
+        $shown->assertOk();
+        $shown->assertJsonPath('data.id', $running->getKey());
+        $shown->assertJsonPath('project.name', 'Onderhoud: example.com');
+        $stopped->assertOk();
+        $this->assertSame('2026-03-02 10:00:00', $running->refresh()->end?->toDateTimeString());
+        $empty->assertOk();
+        $empty->assertJsonPath('data', null);
+        $empty->assertJsonPath('project', null);
+    }
+
+    public function test_members_of_other_organizations_can_not_see_or_stop_a_timer(): void
+    {
+        // Arrange
+        $data = $this->createUserWithRole(Role::Employee);
+        $other = $this->createUserWithRole(Role::Employee);
+        Passport::actingAs($data->user);
+
+        // Act
+        $shown = $this->getJson(route('api.v1.maintenance-timer.show', [$other->organization->getKey()]));
+        $stopped = $this->postJson(route('api.v1.maintenance-timer.stop', [$other->organization->getKey()]));
+
+        // Assert
+        $shown->assertForbidden();
+        $stopped->assertForbidden();
+    }
 }

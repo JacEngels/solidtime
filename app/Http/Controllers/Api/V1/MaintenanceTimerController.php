@@ -14,6 +14,7 @@ use App\Models\Project;
 use App\Models\TimeEntry;
 use App\Service\ColorService;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +27,61 @@ use Illuminate\Support\Facades\DB;
 class MaintenanceTimerController extends Controller
 {
     public const string PROJECT_PREFIX = 'Onderhoud: ';
+
+    /**
+     * Get the running timer for the browser extension
+     *
+     * Returns the running time entry of the authenticated user (or null) with the name and color of its project, also
+     * for members that can not view projects themselves.
+     *
+     * @operationId getMaintenanceTimer
+     *
+     * @return JsonResponse{data: array<string, mixed>|null, project: array{id: string, name: string, color: string}|null}
+     *
+     * @throws AuthorizationException
+     */
+    public function show(Organization $organization): JsonResponse
+    {
+        $this->checkPermission($organization, 'time-entries:view:own');
+        $member = $this->member($organization);
+
+        $timeEntry = TimeEntry::query()
+            ->where('user_id', $member->user_id)
+            ->whereNull('end')
+            ->with('project')
+            ->orderByDesc('start')
+            ->first();
+
+        return response()->json([
+            'data' => $timeEntry !== null ? (new TimeEntryResource($timeEntry))->resolve() : null,
+            'project' => $this->projectSummary($timeEntry?->project),
+        ]);
+    }
+
+    /**
+     * Stop the running timer for the browser extension
+     *
+     * Stops the running time entry of the authenticated user. Does nothing when no timer is running.
+     *
+     * @operationId stopMaintenanceTimer
+     *
+     * @throws AuthorizationException
+     */
+    public function stop(Organization $organization): JsonResponse
+    {
+        $this->checkPermission($organization, 'time-entries:update:own');
+        $member = $this->member($organization);
+
+        $lock = Cache::lock('time-entries:running:'.$member->user_id, 10);
+        $lock->block(5);
+        try {
+            $this->stopRunning($member->user_id, Carbon::now()->startOfSecond());
+        } finally {
+            $lock->release();
+        }
+
+        return response()->json(['data' => null, 'project' => null]);
+    }
 
     /**
      * Start a maintenance timer for a website
@@ -50,18 +106,12 @@ class MaintenanceTimerController extends Controller
             $timeEntry = DB::transaction(function () use ($organization, $member, $domain, $request, $colorService): TimeEntry {
                 $now = Carbon::now()->startOfSecond();
 
-                $running = TimeEntry::query()->where('user_id', $member->user_id)->whereNull('end')->get();
-                if ($running->isNotEmpty()) {
+                $running = TimeEntry::query()->where('user_id', $member->user_id)->whereNull('end')->exists();
+                if ($running) {
                     if (! $request->getStopRunning()) {
                         throw new TimeEntryStillRunningApiException;
                     }
-                    foreach ($running as $entry) {
-                        $entry->end = $now->copy()->max($entry->start);
-                        $entry->save();
-                        if ($entry->project !== null) {
-                            RecalculateSpentTimeForProject::dispatch($entry->project);
-                        }
-                    }
+                    $this->stopRunning($member->user_id, $now);
                 }
 
                 if ($organization->prevent_overlapping_time_entries && TimeEntry::query()
@@ -97,16 +147,37 @@ class MaintenanceTimerController extends Controller
             $lock->release();
         }
 
-        /** @var Project $project */
-        $project = $timeEntry->project;
-
         return (new TimeEntryResource($timeEntry))->additional([
-            'project' => [
-                'id' => $project->getKey(),
-                'name' => $project->name,
-                'color' => $project->color,
-            ],
+            'project' => $this->projectSummary($timeEntry->project),
         ]);
+    }
+
+    private function stopRunning(string $userId, Carbon $now): void
+    {
+        $running = TimeEntry::query()->where('user_id', $userId)->whereNull('end')->with('project')->get();
+        foreach ($running as $entry) {
+            $entry->end = $now->copy()->max($entry->start);
+            $entry->save();
+            if ($entry->project !== null) {
+                RecalculateSpentTimeForProject::dispatch($entry->project);
+            }
+        }
+    }
+
+    /**
+     * @return array{id: string, name: string, color: string}|null
+     */
+    private function projectSummary(?Project $project): ?array
+    {
+        if ($project === null) {
+            return null;
+        }
+
+        return [
+            'id' => $project->getKey(),
+            'name' => $project->name,
+            'color' => $project->color,
+        ];
     }
 
     private function findOrCreateProject(Organization $organization, string $domain, ColorService $colorService): Project

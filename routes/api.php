@@ -179,7 +179,9 @@ Route::prefix('v1')->name('v1.')->group(static function (): void {
         // Tag routes
         // Maintenance timer (browser extension in the WordPress admin bar)
         Route::name('maintenance-timer.')->prefix('/organizations/{organization}')->group(static function (): void {
+            Route::get('/maintenance-timer', [MaintenanceTimerController::class, 'show'])->name('show');
             Route::post('/maintenance-timer', [MaintenanceTimerController::class, 'start'])->name('start')->middleware('check-organization-blocked');
+            Route::post('/maintenance-timer/stop', [MaintenanceTimerController::class, 'stop'])->name('stop');
         });
 
         // Activity rules (personal: only the rules of the authenticated user)
