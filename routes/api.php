@@ -95,6 +95,8 @@ Route::prefix('v1')->name('v1.')->group(static function (): void {
             Route::post('/users/me/activities/batch', [ActivityController::class, 'storeBatch'])->name('store-batch');
             Route::delete('/users/me/activities', [ActivityController::class, 'destroy'])->name('destroy');
             Route::get('/users/me/activity-devices', [ActivityController::class, 'devices'])->name('devices');
+            Route::get('/users/me/activity-icons', [ActivityController::class, 'icons'])->name('icons');
+            Route::put('/users/me/activity-icons', [ActivityController::class, 'storeIcons'])->name('store-icons');
             Route::delete('/users/me/activity-devices/{device}', [ActivityController::class, 'destroyDevice'])->name('destroy-device')->whereUuid('device');
         });
 

@@ -4,8 +4,14 @@ import {
     buildTimelineBlocks,
     cleanTitle,
     clipSegments,
-    filterGroups,
-    groupSegments,
+    blockKey,
+    buildActivityTree,
+    filterActivityTree,
+    iconKey,
+    indexActivityTree,
+    nodeIconKey,
+    segmentsInBlock,
+    uniqueSegments,
     mergeIntoSpans,
     subtractIntervals,
     totalSeconds,
@@ -80,44 +86,56 @@ describe('buildSegments', () => {
     });
 });
 
-describe('groupSegments', () => {
+describe('buildActivityTree', () => {
     const segments = buildSegments(
         [
             activity('a', 0, 30, 'Chrome', 'Docs - Chrome', 'docs.example.com'),
             activity('b', 30, 40, 'Code', 'x.ts - Code'),
             activity('c', 40, 50, 'chrome', 'Docs - chrome', 'docs.example.com'),
+            activity('d', 50, 55, 'Chrome', 'New Tab - Chrome'),
         ],
         [],
         ms(0),
         ms(60)
     );
+    const tree = buildActivityTree(segments);
 
     it('groups by app case-insensitively, largest first', () => {
-        const groups = groupSegments(segments, 'app');
-        expect(groups.map((g) => [g.label, g.seconds])).toEqual([
-            ['Chrome', 40 * 60],
+        expect(tree.map((app) => [app.label, app.seconds])).toEqual([
+            ['Chrome', 45 * 60],
             ['Code', 10 * 60],
         ]);
-        expect(groups[0]!.segments).toHaveLength(2);
+        expect(tree[0]!.segments).toHaveLength(3);
     });
 
-    it('groups websites by domain and skips activity without one', () => {
-        const groups = groupSegments(segments, 'website');
-        expect(groups.map((g) => [g.label, g.seconds])).toEqual([['docs.example.com', 40 * 60]]);
-    });
-
-    it('groups documents by app and title', () => {
-        const groups = groupSegments(segments, 'document');
-        expect(groups.map((g) => [g.label, g.detail])).toEqual([
-            ['Docs', 'Chrome'],
-            ['x.ts', 'Code'],
+    it('nests websites (by domain) and documents (by title) under their app', () => {
+        expect(tree[0]!.items.map((item) => [item.kind, item.label, item.seconds])).toEqual([
+            ['website', 'docs.example.com', 40 * 60],
+            ['document', 'New Tab', 5 * 60],
+        ]);
+        expect(tree[1]!.items.map((item) => [item.kind, item.label])).toEqual([
+            ['document', 'x.ts'],
         ]);
     });
 
-    it('filters groups on label and detail', () => {
-        const groups = groupSegments(segments, 'document');
-        expect(filterGroups(groups, 'code').map((g) => g.label)).toEqual(['x.ts']);
-        expect(filterGroups(groups, '  ')).toHaveLength(2);
+    it('keeps whole apps that match a filter and only matching items of other apps', () => {
+        expect(filterActivityTree(tree, 'code').map((app) => app.items.length)).toEqual([1]);
+        const filtered = filterActivityTree(tree, 'example');
+        expect(filtered.map((app) => app.label)).toEqual(['Chrome']);
+        expect(filtered[0]!.items.map((item) => item.label)).toEqual(['docs.example.com']);
+        expect(filterActivityTree(tree, '  ')).toBe(tree);
+    });
+
+    it('indexes nodes by key and joins their segments once', () => {
+        const index = indexActivityTree(tree);
+        const chrome = index.get(tree[0]!.key)!;
+        const website = index.get(tree[0]!.items[0]!.key)!;
+        expect(uniqueSegments([chrome.segments, website.segments])).toHaveLength(3);
+    });
+
+    it('uses the favicon for websites and the app icon otherwise', () => {
+        expect(nodeIconKey(tree[0]!.items[0]!)).toBe(iconKey('domain', 'docs.example.com'));
+        expect(nodeIconKey(tree[1]!)).toBe('app:code');
     });
 
     it('clips segments to a selected span', () => {
@@ -163,5 +181,23 @@ describe('buildTimelineBlocks', () => {
             ['Code', ms(35), ms(40)],
         ]);
         expect(blocks[0]!.items.map((i) => i.title)).toEqual(['b.ts', 'a.ts']);
+    });
+});
+
+describe('segmentsInBlock', () => {
+    it('returns the segments of the block app within the block', () => {
+        const segments = buildSegments(
+            [
+                activity('a', 0, 10, 'Code'),
+                activity('b', 10, 20, 'Slack'),
+                activity('c', 20, 30, 'Code'),
+            ],
+            [],
+            ms(0),
+            ms(60)
+        );
+        const block = { start: ms(0), end: ms(10), appName: 'Code' };
+        expect(segmentsInBlock(segments, block).map((s) => s.activityId)).toEqual(['a']);
+        expect(blockKey(block)).toBe(`${ms(0)}|Code`);
     });
 });

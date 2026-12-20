@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
-import { appColor, type Span, type TimelineBlock } from './activityTimeline';
+import ActivityIcon from './ActivityIcon.vue';
+import { appColor, blockKey, iconKey, type Span, type TimelineBlock } from './activityTimeline';
 import { formatHumanReadableDuration, getLocalizedDayJs } from '../utils/time';
 
 export interface TimelineEntry {
@@ -29,14 +30,20 @@ const props = defineProps<{
     suggestions?: TimelineSuggestion[];
     /** Dragged range */
     range: Span | null;
-    /** Spans of the selected group, highlighted in the activity lane */
+    /** Spans of the selection, highlighted in the activity lane */
     highlighted: Span[];
+    /** Keys (blockKey) of the selected blocks */
+    selectedBlocks?: Set<string>;
+    /** Uploaded icons by iconKey() */
+    icons?: Record<string, string>;
     timeFormat?: string | null;
 }>();
 
 const emit = defineEmits<{
     'select-range': [range: Span];
     'clear-range': [];
+    /** additive: add the block to (or remove it from) the selection */
+    'select-block': [block: TimelineBlock, additive: boolean];
     'select-suggestion': [key: string];
 }>();
 
@@ -155,11 +162,13 @@ function onPointerUp(event: PointerEvent) {
         emit('select-suggestion', suggestionKey);
         return;
     }
-    // A click on a block selects that block; a click elsewhere clears the range
+    // A click on a block selects that block (with Cmd, Ctrl or Shift: adds it);
+    // a click elsewhere clears the selection
+    const additive = event.metaKey || event.ctrlKey || event.shiftKey;
     const time = props.dayStart + (yInLanes(event) / PX_PER_MINUTE) * 60_000;
     const block = props.blocks.find((b) => b.start <= time && b.end >= time);
-    if (block) emit('select-range', { start: block.start, end: block.end });
-    else emit('clear-range');
+    if (block) emit('select-block', block, additive);
+    else if (!additive) emit('clear-range');
 }
 
 /** With a group selected, blocks outside it are dimmed */
@@ -223,16 +232,30 @@ function blockTooltip(block: TimelineBlock): string {
                         :key="block.start + block.appName"
                         data-testid="activity_block"
                         class="absolute inset-x-1 overflow-hidden rounded-sm px-1.5 text-[11px] leading-4 text-white"
-                        :class="isDimmed(block) ? 'opacity-30' : 'opacity-90'"
+                        :class="[
+                            isDimmed(block) ? 'opacity-30' : 'opacity-90',
+                            selectedBlocks?.has(blockKey(block))
+                                ? 'ring-2 ring-inset ring-white'
+                                : '',
+                        ]"
                         :style="{
                             top: top(block.start) + 'px',
                             height: boxHeight(block.start, block.end) + 'px',
                             backgroundColor: appColor(block.appName),
                         }"
                         :title="`${block.appName} · ${clock(block.start)}–${clock(block.end)}\n${blockTooltip(block)}`">
-                        <span v-if="boxHeight(block.start, block.end) >= 14" class="truncate block">
-                            {{ block.appName }}
-                            <span class="opacity-75">{{ block.items[0]?.title }}</span>
+                        <span
+                            v-if="boxHeight(block.start, block.end) >= 14"
+                            class="flex items-center gap-1 truncate">
+                            <ActivityIcon
+                                v-if="icons?.[iconKey('app', block.appName)]"
+                                :src="icons[iconKey('app', block.appName)]"
+                                :name="block.appName"
+                                :size="12" />
+                            <span class="truncate">
+                                {{ block.appName }}
+                                <span class="opacity-75">{{ block.items[0]?.title }}</span>
+                            </span>
                         </span>
                     </div>
                     <div
