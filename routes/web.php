@@ -49,6 +49,10 @@ Route::middleware([
         return Inertia::render('Timesheet');
     })->name('timesheet');
 
+    Route::get('/activity', function () {
+        return Inertia::render('Activity');
+    })->name('activity');
+
     Route::get('/reporting', function () {
         return Inertia::render('Reporting');
     })->name('reporting');

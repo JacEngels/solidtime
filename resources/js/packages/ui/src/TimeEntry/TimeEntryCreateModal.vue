@@ -48,6 +48,8 @@ const props = defineProps<{
         task_id?: string | null;
         billable?: boolean;
     } | null;
+    // Shown instead of the start and end fields when the caller sets the times itself
+    timeRangeNote?: string | null;
 }>();
 
 // Whether the last open was prefilled, so its values don't leak into the next plain open
@@ -232,7 +234,11 @@ const billableProxy = computed({
                     </Select>
                 </div>
             </div>
+            <p v-if="timeRangeNote" class="pt-4 text-sm text-text-secondary">
+                {{ timeRangeNote }}
+            </p>
             <TimeRangeFields
+                v-else
                 v-model:start="localStart"
                 v-model:end="localEnd"
                 show-hint

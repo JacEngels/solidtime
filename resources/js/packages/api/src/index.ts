@@ -160,3 +160,13 @@ export type DeleteOrganizationBody = ZodiosBodyByAlias<SolidTimeApi, 'deleteOrga
 const api: ReturnType<typeof createApiClient> = createApiClient('/api', { validate: 'none' });
 
 export { createApiClient, api };
+
+export type ActivitySettings = ZodiosResponseByAlias<SolidTimeApi, 'getMyActivitySettings'>['data'];
+export type UpdateActivitySettingsBody = ZodiosBodyByAlias<
+    SolidTimeApi,
+    'updateMyActivitySettings'
+>;
+export type ActivityIndexResponse = ZodiosResponseByAlias<SolidTimeApi, 'getMyActivities'>['data'];
+export type Activity = ActivityIndexResponse['activities'][0];
+export type ActivityIdlePeriod = ActivityIndexResponse['idle_periods'][0];
+export type ActivityDevice = ActivityIndexResponse['devices'][0];

@@ -11,6 +11,7 @@ import type { AppSession, Session } from '@/types/jetstream';
 import ApiTokensForm from '@/Pages/Profile/Partials/ApiTokensForm.vue';
 import ThemeForm from '@/Pages/Profile/Partials/ThemeForm.vue';
 import NotificationSettingsForm from '@/Pages/Profile/Partials/NotificationSettingsForm.vue';
+import ActivitySettingsForm from '@/Pages/Profile/Partials/ActivitySettingsForm.vue';
 import { useUserQuery } from '@/utils/useUserQuery';
 import { computed } from 'vue';
 
@@ -46,6 +47,12 @@ const confirmsWithPassword = computed(() => user.value?.confirms_with_password ?
 
                 <div>
                     <NotificationSettingsForm />
+
+                    <SectionBorder />
+                </div>
+
+                <div id="activity-tracking">
+                    <ActivitySettingsForm />
 
                     <SectionBorder />
                 </div>
