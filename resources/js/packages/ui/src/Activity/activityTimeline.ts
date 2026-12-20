@@ -1,6 +1,6 @@
 /**
  * Pure helpers for the activity timeline: turns uploaded window activity into
- * segments for one day, groups them (apps, websites, documents) and merges
+ * segments for one day, builds a tree of apps with their websites and documents, and merges
  * segments into contiguous spans for drawing and for creating time entries.
  */
 
@@ -33,18 +33,25 @@ export interface ActivitySegment {
     url: string | null;
 }
 
-export type ActivityGroupKind = 'app' | 'website' | 'document';
+export type ActivityNodeKind = 'app' | 'website' | 'document';
 
-export interface ActivityGroup {
-    kind: ActivityGroupKind;
+/** An app, or a website or document within an app */
+export interface ActivityNode {
+    kind: ActivityNodeKind;
+    /** Unique within the tree */
     key: string;
     label: string;
-    /** Secondary text, e.g. the app of a document */
-    detail: string | null;
-    /** App the colour of the group is based on */
     appName: string;
+    /** Domain of a website */
+    domain: string | null;
     seconds: number;
     segments: ActivitySegment[];
+}
+
+export interface ActivityAppNode extends ActivityNode {
+    kind: 'app';
+    /** Websites and documents used in the app, largest first */
+    items: ActivityNode[];
 }
 
 export interface Span {
@@ -148,60 +155,110 @@ export function totalSeconds(segments: ActivitySegment[]): number {
     return segments.reduce((sum, segment) => sum + (segment.end - segment.start), 0) / 1000;
 }
 
-function groupIdentity(
-    segment: ActivitySegment,
-    kind: ActivityGroupKind
-): { key: string; label: string; detail: string | null } | null {
-    if (kind === 'app') {
-        return { key: segment.appName.toLowerCase(), label: segment.appName, detail: null };
-    }
-    if (kind === 'website') {
-        if (!segment.domain) return null;
-        return { key: segment.domain, label: segment.domain, detail: null };
-    }
-    const title = segment.title || segment.appName;
-    return {
-        key: `${segment.appName.toLowerCase()}\u0000${title}`,
-        label: title,
-        detail: segment.appName,
-    };
+function sortBySeconds<T extends { seconds: number }>(nodes: T[]): T[] {
+    return nodes.sort((a, b) => b.seconds - a.seconds);
 }
 
-/** Segments grouped by app, website (domain) or document (app + window title), largest first */
-export function groupSegments(
-    segments: ActivitySegment[],
-    kind: ActivityGroupKind
-): ActivityGroup[] {
-    const groups = new Map<string, ActivityGroup>();
+/**
+ * Activity as a tree: apps (case-insensitive) with the websites (by domain) and
+ * documents (by window title) used in them, largest first.
+ */
+export function buildActivityTree(segments: ActivitySegment[]): ActivityAppNode[] {
+    const apps = new Map<string, ActivityAppNode & { itemMap: Map<string, ActivityNode> }>();
     for (const segment of segments) {
-        const identity = groupIdentity(segment, kind);
-        if (!identity) continue;
-        let group = groups.get(identity.key);
-        if (!group) {
-            group = {
-                kind,
-                ...identity,
+        const seconds = (segment.end - segment.start) / 1000;
+        const appKey = 'app:' + segment.appName.toLowerCase();
+        let app = apps.get(appKey);
+        if (!app) {
+            app = {
+                kind: 'app',
+                key: appKey,
+                label: segment.appName,
                 appName: segment.appName,
+                domain: null,
+                seconds: 0,
+                segments: [],
+                items: [],
+                itemMap: new Map(),
+            };
+            apps.set(appKey, app);
+        }
+        app.seconds += seconds;
+        app.segments.push(segment);
+
+        const isWebsite = !!segment.domain;
+        const label = isWebsite ? segment.domain! : segment.title || segment.appName;
+        const itemKey = `${appKey}\u0000${isWebsite ? 'w' : 'd'}:${label}`;
+        let item = app.itemMap.get(itemKey);
+        if (!item) {
+            item = {
+                kind: isWebsite ? 'website' : 'document',
+                key: itemKey,
+                label,
+                appName: app.appName,
+                domain: segment.domain,
                 seconds: 0,
                 segments: [],
             };
-            groups.set(identity.key, group);
+            app.itemMap.set(itemKey, item);
         }
-        group.seconds += (segment.end - segment.start) / 1000;
-        group.segments.push(segment);
+        item.seconds += seconds;
+        item.segments.push(segment);
     }
-    return [...groups.values()].sort((a, b) => b.seconds - a.seconds);
+    return sortBySeconds(
+        [...apps.values()].map(({ itemMap, ...app }) => ({
+            ...app,
+            items: sortBySeconds([...itemMap.values()]),
+        }))
+    );
 }
 
-/** Groups whose label or detail contains the query (case-insensitive) */
-export function filterGroups(groups: ActivityGroup[], query: string): ActivityGroup[] {
+/**
+ * Apps whose name contains the query keep all their items; other apps keep only
+ * the items that contain it (case-insensitive).
+ */
+export function filterActivityTree(tree: ActivityAppNode[], query: string): ActivityAppNode[] {
     const needle = query.trim().toLowerCase();
-    if (!needle) return groups;
-    return groups.filter(
-        (group) =>
-            group.label.toLowerCase().includes(needle) ||
-            (group.detail ?? '').toLowerCase().includes(needle)
-    );
+    if (!needle) return tree;
+    const result: ActivityAppNode[] = [];
+    for (const app of tree) {
+        if (app.label.toLowerCase().includes(needle)) {
+            result.push(app);
+            continue;
+        }
+        const items = app.items.filter((item) => item.label.toLowerCase().includes(needle));
+        if (items.length) result.push({ ...app, items });
+    }
+    return result;
+}
+
+/** All nodes of the tree (apps and their items) by key */
+export function indexActivityTree(tree: ActivityAppNode[]): Map<string, ActivityNode> {
+    const index = new Map<string, ActivityNode>();
+    for (const app of tree) {
+        index.set(app.key, app);
+        for (const item of app.items) index.set(item.key, item);
+    }
+    return index;
+}
+
+/** Segments of several nodes, each segment once, in time order */
+export function uniqueSegments(groups: ActivitySegment[][]): ActivitySegment[] {
+    const seen = new Set<ActivitySegment>();
+    for (const segments of groups) {
+        for (const segment of segments) seen.add(segment);
+    }
+    return [...seen].sort((a, b) => a.start - b.start);
+}
+
+/** Key of an uploaded icon: the icon of an app, or the favicon of a domain */
+export function iconKey(kind: 'app' | 'domain', name: string): string {
+    return `${kind}:${name.trim().toLowerCase()}`;
+}
+
+/** Icon of a node: the favicon of a website, otherwise the icon of its app */
+export function nodeIconKey(node: Pick<ActivityNode, 'appName' | 'domain'>): string {
+    return node.domain ? iconKey('domain', node.domain) : iconKey('app', node.appName);
 }
 
 /** Segments merged into spans; gaps up to maxGapMs are bridged */
@@ -284,4 +341,22 @@ export function appColor(appName: string): string {
         hash = (hash * 31 + char.charCodeAt(0)) | 0;
     }
     return APP_COLORS[Math.abs(hash) % APP_COLORS.length]!;
+}
+
+/** Identifies a block of the activity lane within a day */
+export function blockKey(block: Pick<TimelineBlock, 'start' | 'appName'>): string {
+    return `${block.start}|${block.appName}`;
+}
+
+/** The segments a block of the activity lane was built from */
+export function segmentsInBlock(
+    segments: ActivitySegment[],
+    block: Pick<TimelineBlock, 'start' | 'end' | 'appName'>
+): ActivitySegment[] {
+    return segments.filter(
+        (segment) =>
+            segment.appName === block.appName &&
+            segment.start >= block.start &&
+            segment.end <= block.end
+    );
 }

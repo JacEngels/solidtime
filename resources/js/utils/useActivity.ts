@@ -9,6 +9,7 @@ import {
     type ActivitySettings,
     type UpdateActivitySettingsBody,
 } from '@/packages/api/src';
+import { iconKey } from '@/packages/ui/src/Activity/activityTimeline';
 import { useNotificationsStore } from '@/utils/notification';
 import { getCurrentOrganizationId } from '@/utils/useUser';
 
@@ -70,6 +71,21 @@ export function useActivitiesQuery(start: Ref<string | null>, end: Ref<string | 
                 })
             ).data,
         staleTime: 1000 * 30,
+    });
+}
+
+/** Icons of apps and favicons of websites, keyed by iconKey(kind, name) */
+export function useActivityIconsQuery() {
+    return useQuery({
+        queryKey: ['activity', 'icons'],
+        queryFn: async () => {
+            const icons: Record<string, string> = {};
+            for (const icon of (await api.getMyActivityIcons()).data) {
+                icons[iconKey(icon.kind === 'domain' ? 'domain' : 'app', icon.name)] = icon.icon;
+            }
+            return icons;
+        },
+        staleTime: 1000 * 60 * 10,
     });
 }
 

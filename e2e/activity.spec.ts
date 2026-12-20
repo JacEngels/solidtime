@@ -65,14 +65,15 @@ test('creates a time entry from an app group', async ({ page, ctx }) => {
     await uploadDemoActivity(ctx);
 
     await page.goto(`${PLAYWRIGHT_BASE_URL}/activity?date=${DAY}`);
-    const codeGroup = page.getByTestId('activity_group').filter({ hasText: 'Code' });
-    await expect(codeGroup).toContainText('1h 10min');
+    const codeApp = page.getByTestId('activity_app').filter({ hasText: 'Code' });
+    await expect(codeApp).toContainText('1h 10min');
 
-    await page.getByRole('tab', { name: 'Websites' }).click();
-    await expect(page.getByTestId('activity_group')).toHaveText(/docs\.example\.com/);
-    await page.getByRole('tab', { name: 'Apps' }).click();
+    // Websites and documents are nested under their app
+    const firefox = page.getByTestId('activity_app').filter({ hasText: 'Firefox' });
+    await firefox.getByTestId('activity_app_toggle').click();
+    await expect(firefox.getByTestId('activity_item')).toHaveText(/docs\.example\.com/);
 
-    await codeGroup.click();
+    await codeApp.getByTestId('activity_group').first().click();
     await expect(page.getByTestId('activity_selection')).toContainText('2 blocks');
 
     // One entry per block: 11:00-11:40 and 12:00-12:30 (in UTC)
@@ -188,8 +189,9 @@ test('creates a rule from a selected website', async ({ page, ctx }) => {
     await uploadDemoActivity(ctx);
 
     await page.goto(`${PLAYWRIGHT_BASE_URL}/activity?date=${DAY}`);
-    await page.getByRole('tab', { name: 'Websites' }).click();
-    await page.getByTestId('activity_group').filter({ hasText: 'docs.example.com' }).click();
+    const firefox = page.getByTestId('activity_app').filter({ hasText: 'Firefox' });
+    await firefox.getByTestId('activity_app_toggle').click();
+    await firefox.getByTestId('activity_item').filter({ hasText: 'docs.example.com' }).click();
     await page.getByTestId('activity_create_rule').click();
 
     const modal = page.getByTestId('activity_rule_modal');
@@ -203,5 +205,88 @@ test('creates a rule from a selected website', async ({ page, ctx }) => {
     await expect(page.getByTestId('activity_rules_list')).toContainText('Reading docs');
     await expect(page.getByTestId('activity_rules_list')).toContainText(
         'URL contains "docs.example.com"'
+    );
+});
+
+test('selects several items and creates one time entry from them', async ({ page, ctx }) => {
+    await enableActivityTracking(ctx);
+    await uploadDemoActivity(ctx);
+
+    await page.goto(`${PLAYWRIGHT_BASE_URL}/activity?date=${DAY}`);
+    const codeApp = page.getByTestId('activity_app').filter({ hasText: 'Code' });
+    await codeApp.getByTestId('activity_group').first().click();
+
+    // The checkbox adds the website to the selection
+    const firefox = page.getByTestId('activity_app').filter({ hasText: 'Firefox' });
+    await firefox.getByTestId('activity_app_toggle').click();
+    await firefox
+        .getByTestId('activity_item')
+        .filter({ hasText: 'docs.example.com' })
+        .getByRole('checkbox')
+        .check();
+
+    await expect(page.getByTestId('activity_selection_label')).toHaveText('Code, docs.example.com');
+    await expect(page.getByTestId('activity_selection')).toContainText('1h 30min active');
+    await expect(page.getByTestId('activity_create_rule')).toHaveCount(0);
+
+    const created: { start: string; end: string; description: string }[] = [];
+    page.on('response', async (response) => {
+        if (
+            response.request().method() === 'POST' &&
+            response.url().includes('/time-entries') &&
+            response.status() === 201
+        ) {
+            created.push((await response.json()).data);
+        }
+    });
+    await page.getByTestId('activity_create_entry').click();
+    await page.getByRole('button', { name: 'Create Time Entry' }).click();
+
+    await expect.poll(() => created.length).toBe(1);
+    expect([created[0]!.start, created[0]!.end]).toEqual([at('11:00'), at('12:30')]);
+    expect(created[0]!.description).toBe('Code, docs.example.com');
+});
+
+test('cmd-click on timeline blocks selects several blocks', async ({ page, ctx }) => {
+    await enableActivityTracking(ctx);
+    await uploadDemoActivity(ctx);
+
+    await page.goto(`${PLAYWRIGHT_BASE_URL}/activity?date=${DAY}`);
+    const blocks = page.getByTestId('activity_block');
+    await expect(blocks).toHaveCount(3);
+    await blocks.nth(0).click();
+    await blocks.nth(1).click({ modifiers: ['ControlOrMeta'] });
+
+    await expect(page.getByTestId('activity_selection_label')).toHaveText('Code, Firefox');
+    await expect(page.getByTestId('activity_selection')).toContainText('1h 00min active');
+});
+
+test('shows uploaded app icons and favicons', async ({ page, ctx }) => {
+    await enableActivityTracking(ctx);
+    await uploadDemoActivity(ctx);
+    const png =
+        'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const response = await ctx.request.put(
+        `${PLAYWRIGHT_BASE_URL}/api/v1/users/me/activity-icons`,
+        {
+            data: {
+                icons: [
+                    { kind: 'app', name: 'Code', icon: png },
+                    { kind: 'domain', name: 'docs.example.com', icon: png },
+                ],
+            },
+        }
+    );
+    expect(response.status()).toBe(200);
+
+    await page.goto(`${PLAYWRIGHT_BASE_URL}/activity?date=${DAY}`);
+    const codeApp = page.getByTestId('activity_app').filter({ hasText: 'Code' });
+    await expect(codeApp.locator('img').first()).toHaveAttribute('src', png);
+    const firefox = page.getByTestId('activity_app').filter({ hasText: 'Firefox' });
+    await firefox.getByTestId('activity_app_toggle').click();
+    await expect(firefox.getByTestId('activity_item').locator('img')).toHaveAttribute('src', png);
+    await expect(page.getByTestId('activity_block').first().locator('img')).toHaveAttribute(
+        'src',
+        png
     );
 });

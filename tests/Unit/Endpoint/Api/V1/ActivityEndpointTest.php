@@ -8,6 +8,7 @@ use App\Enums\Role;
 use App\Http\Controllers\Api\V1\ActivityController;
 use App\Models\Activity\Activity;
 use App\Models\Activity\ActivityDevice;
+use App\Models\Activity\ActivityIcon;
 use App\Models\Activity\ActivityIdlePeriod;
 use App\Models\Activity\ActivitySettings;
 use App\Models\User;
@@ -298,5 +299,95 @@ class ActivityEndpointTest extends ApiEndpointTestAbstract
         $this->assertEqualsCanonicalizing([$recent->id, $defaultKept->id], Activity::query()->pluck('id')->all());
         $this->assertNull(Activity::query()->find($old->id));
         $this->assertNull(Activity::query()->find($defaultOld->id));
+    }
+
+    private const string PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+    public function test_icons_can_be_uploaded_and_replaced(): void
+    {
+        // Arrange
+        $data = $this->createUserWithRole(Role::Employee);
+        $this->enable($data->user, ['enabled' => true]);
+        $other = $this->createUserWithRole(Role::Employee);
+        ActivityIcon::query()->create(['user_id' => $other->user->getKey(), 'kind' => 'app', 'name' => 'slack', 'icon' => self::PNG]);
+        Passport::actingAs($data->user);
+
+        // Act
+        $first = $this->putJson(route('api.v1.users.activities.store-icons'), ['icons' => [
+            ['kind' => 'app', 'name' => 'Microsoft Excel', 'icon' => self::PNG],
+            ['kind' => 'domain', 'name' => 'GitHub.com', 'icon' => self::PNG],
+        ]]);
+        $second = $this->putJson(route('api.v1.users.activities.store-icons'), ['icons' => [
+            ['kind' => 'app', 'name' => 'microsoft excel', 'icon' => 'data:image/svg+xml;base64,PHN2Zy8+'],
+        ]]);
+        $index = $this->getJson(route('api.v1.users.activities.icons'));
+
+        // Assert
+        $first->assertOk();
+        $first->assertJsonPath('data.stored', 2);
+        $second->assertOk();
+        $index->assertOk();
+        $index->assertJsonCount(2, 'data');
+        $index->assertJsonPath('data.0.kind', 'app');
+        $index->assertJsonPath('data.0.name', 'microsoft excel');
+        $index->assertJsonPath('data.0.icon', 'data:image/svg+xml;base64,PHN2Zy8+');
+        $index->assertJsonPath('data.1.kind', 'domain');
+        $index->assertJsonPath('data.1.name', 'github.com');
+    }
+
+    public function test_icon_upload_fails_if_activity_tracking_is_disabled(): void
+    {
+        // Arrange
+        $data = $this->createUserWithRole(Role::Employee);
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.users.activities.store-icons'), ['icons' => [
+            ['kind' => 'app', 'name' => 'Slack', 'icon' => self::PNG],
+        ]]);
+
+        // Assert
+        $response->assertStatus(400);
+        $this->assertSame(0, ActivityIcon::query()->count());
+    }
+
+    public function test_icon_upload_only_accepts_image_data_urls(): void
+    {
+        // Arrange
+        $data = $this->createUserWithRole(Role::Employee);
+        $this->enable($data->user, ['enabled' => true]);
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.users.activities.store-icons'), ['icons' => [
+            ['kind' => 'app', 'name' => 'Slack', 'icon' => 'https://example.com/icon.png'],
+            ['kind' => 'file', 'name' => 'Slack', 'icon' => self::PNG],
+            ['kind' => 'app', 'name' => 'Slack', 'icon' => 'data:text/html;base64,PGh0bWw+'],
+        ]]);
+
+        // Assert
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['icons.0.icon', 'icons.1.kind', 'icons.2.icon']);
+    }
+
+    public function test_deleting_all_activity_also_deletes_the_icons(): void
+    {
+        // Arrange
+        $data = $this->createUserWithRole(Role::Employee);
+        $other = $this->createUserWithRole(Role::Employee);
+        ActivityIcon::query()->create(['user_id' => $data->user->getKey(), 'kind' => 'app', 'name' => 'slack', 'icon' => self::PNG]);
+        $othersIcon = ActivityIcon::query()->create(['user_id' => $other->user->getKey(), 'kind' => 'app', 'name' => 'slack', 'icon' => self::PNG]);
+        Passport::actingAs($data->user);
+
+        // Act
+        $period = $this->deleteJson(route('api.v1.users.activities.destroy', ['start' => '2026-03-02T00:00:00Z', 'end' => '2026-03-03T00:00:00Z']));
+        $countAfterPeriod = ActivityIcon::query()->count();
+        $all = $this->deleteJson(route('api.v1.users.activities.destroy'));
+
+        // Assert
+        $period->assertOk();
+        $this->assertSame(2, $countAfterPeriod);
+        $all->assertOk();
+        $this->assertSame([$othersIcon->id], ActivityIcon::query()->pluck('id')->all());
     }
 }

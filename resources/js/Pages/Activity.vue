@@ -18,7 +18,6 @@ import DangerButton from '@/packages/ui/src/Buttons/DangerButton.vue';
 import ConfirmationModal from '@/Components/ConfirmationModal.vue';
 import TextInput from '@/packages/ui/src/Input/TextInput.vue';
 import { TimeEntryCreateModal, LoadingSpinner } from '@/packages/ui/src';
-import { Tabs, TabsList, TabsTrigger } from '@/packages/ui/src/tabs';
 import ActivityTimeline, {
     type TimelineEntry,
     type TimelineSuggestion,
@@ -32,19 +31,23 @@ import {
     ruleDraftForGroup,
     type Suggestion,
 } from '@/packages/ui/src/Activity/activitySuggestions';
-import ActivityGroupList from '@/packages/ui/src/Activity/ActivityGroupList.vue';
+import ActivityTree from '@/packages/ui/src/Activity/ActivityTree.vue';
 import {
+    blockKey,
+    buildActivityTree,
     buildSegments,
     buildTimelineBlocks,
     clipSegments,
-    filterGroups,
-    groupSegments,
+    filterActivityTree,
+    indexActivityTree,
     mergeIntervals,
     mergeIntoSpans,
+    segmentsInBlock,
     totalSeconds,
-    type ActivityGroup,
-    type ActivityGroupKind,
+    uniqueSegments,
+    type ActivityNode,
     type Span,
+    type TimelineBlock,
 } from '@/packages/ui/src/Activity/activityTimeline';
 import {
     formatHumanReadableDuration,
@@ -63,6 +66,7 @@ import type {
 } from '@/packages/api/src';
 import {
     useActivitiesQuery,
+    useActivityIconsQuery,
     useActivityRulesQuery,
     useActivitySettingsQuery,
     useDeleteActivityRuleMutation,
@@ -154,6 +158,9 @@ const segments = computed(() =>
 );
 const blocks = computed(() => buildTimelineBlocks(segments.value));
 
+const { data: iconsData } = useActivityIconsQuery();
+const icons = computed(() => iconsData.value ?? {});
+
 const entries = computed<TimelineEntry[]>(() =>
     (timeEntryData.value?.data ?? [])
         .map((entry) => {
@@ -200,39 +207,90 @@ const timelineSuggestions = computed<TimelineSuggestion[]>(() =>
     }))
 );
 
-// Selection: a dragged range, a group (within the range, if any), or both
+// Selection: a dragged range, and/or apps, websites and documents from the list
+// and blocks from the timeline (several at once with Cmd, Ctrl or Shift)
 const range = ref<Span | null>(null);
-const groupKind = ref<ActivityGroupKind>('app');
-const selectedKey = ref<string | null>(null);
+const selectedKeys = ref(new Set<string>());
+const selectedBlocks = ref(new Map<string, TimelineBlock>());
 const search = ref('');
 
 const scopeSegments = computed(() =>
     range.value ? clipSegments(segments.value, range.value) : segments.value
 );
-const allGroups = computed(() => groupSegments(scopeSegments.value, groupKind.value));
-const groups = computed(() => filterGroups(allGroups.value, search.value));
-const selectedGroup = computed<ActivityGroup | null>(
-    () => allGroups.value.find((group) => group.key === selectedKey.value) ?? null
+const tree = computed(() => buildActivityTree(scopeSegments.value));
+const visibleTree = computed(() => filterActivityTree(tree.value, search.value));
+const nodeIndex = computed(() => indexActivityTree(tree.value));
+const selectedNodes = computed(() =>
+    [...selectedKeys.value]
+        .map((key) => nodeIndex.value.get(key))
+        .filter((node): node is ActivityNode => node !== undefined)
 );
+const selectedSegments = computed(() =>
+    uniqueSegments([
+        ...selectedNodes.value.map((node) => node.segments),
+        ...[...selectedBlocks.value.values()].map((block) =>
+            segmentsInBlock(segments.value, block)
+        ),
+    ])
+);
+const selectedBlockKeys = computed(() => new Set(selectedBlocks.value.keys()));
+const hasItemSelection = computed(() => selectedSegments.value.length > 0);
+const selectionLabels = computed(() => [
+    ...new Set([
+        ...selectedNodes.value.map((node) => node.label),
+        ...[...selectedBlocks.value.values()].map((block) => block.appName),
+    ]),
+]);
 const highlighted = computed(() =>
-    selectedGroup.value ? mergeIntoSpans(selectedGroup.value.segments, HIGHLIGHT_GAP_MS) : []
+    hasItemSelection.value ? mergeIntoSpans(selectedSegments.value, HIGHLIGHT_GAP_MS) : []
 );
 
-watch([day, groupKind], () => (selectedKey.value = null));
-watch(day, () => (range.value = null));
+watch(day, () => clearSelection());
 
 function selectRange(span: Span) {
     range.value = span;
-    selectedKey.value = null;
+    selectedKeys.value = new Set();
+    selectedBlocks.value = new Map();
 }
 
 function clearSelection() {
     range.value = null;
-    selectedKey.value = null;
+    selectedKeys.value = new Set();
+    selectedBlocks.value = new Map();
 }
 
-function toggleGroup(group: ActivityGroup) {
-    selectedKey.value = selectedKey.value === group.key ? null : group.key;
+function selectNode(node: ActivityNode, additive: boolean) {
+    if (additive) {
+        const next = new Set(selectedKeys.value);
+        if (next.has(node.key)) next.delete(node.key);
+        else next.add(node.key);
+        selectedKeys.value = next;
+        return;
+    }
+    const onlyThis =
+        selectedKeys.value.size === 1 &&
+        selectedKeys.value.has(node.key) &&
+        selectedBlocks.value.size === 0;
+    selectedKeys.value = onlyThis ? new Set() : new Set([node.key]);
+    selectedBlocks.value = new Map();
+}
+
+function selectBlock(block: TimelineBlock, additive: boolean) {
+    const key = blockKey(block);
+    range.value = null;
+    if (additive) {
+        const next = new Map(selectedBlocks.value);
+        if (next.has(key)) next.delete(key);
+        else next.set(key, block);
+        selectedBlocks.value = next;
+        return;
+    }
+    const onlyThis =
+        selectedBlocks.value.size === 1 &&
+        selectedBlocks.value.has(key) &&
+        selectedKeys.value.size === 0;
+    selectedBlocks.value = onlyThis ? new Map() : new Map([[key, block]]);
+    selectedKeys.value = new Set();
 }
 
 function onKeydown(event: KeyboardEvent) {
@@ -256,8 +314,8 @@ function toMinutes(span: Span): Span {
 }
 
 const entrySpans = computed<Span[]>(() => {
-    if (selectedGroup.value) {
-        return mergeIntoSpans(selectedGroup.value.segments, BLOCK_GAP_MS).map(toMinutes);
+    if (hasItemSelection.value) {
+        return mergeIntoSpans(selectedSegments.value, BLOCK_GAP_MS).map(toMinutes);
     }
     return range.value ? [toMinutes(range.value)] : [];
 });
@@ -268,7 +326,7 @@ const outerSpan = computed<Span | null>(() => {
     return { start: spans[0]!.start, end: spans[spans.length - 1]!.end };
 });
 const selectionSeconds = computed(() =>
-    selectedGroup.value ? selectedGroup.value.seconds : totalSeconds(scopeSegments.value)
+    totalSeconds(hasItemSelection.value ? selectedSegments.value : scopeSegments.value)
 );
 
 const timeFormat = computed(() => organization.value?.time_format ?? null);
@@ -318,7 +376,9 @@ const modalDefaults = computed(() => {
                 false,
         };
     }
-    return selectedGroup.value ? { description: selectedGroup.value.label } : null;
+    return selectionLabels.value.length
+        ? { description: selectionLabels.value.join(', ').slice(0, 500) }
+        : null;
 });
 
 function openSuggestion(suggestion: Suggestion) {
@@ -370,8 +430,15 @@ function editRule(rule: ActivityRule) {
     showRuleModal.value = true;
 }
 
+// A rule can be made from a single app, website or document
+const ruleSource = computed<ActivityNode | null>(() =>
+    selectedNodes.value.length === 1 && selectedBlocks.value.size === 0
+        ? selectedNodes.value[0]!
+        : null
+);
+
 function ruleFromSelection() {
-    if (selectedGroup.value) newRule(ruleDraftForGroup(selectedGroup.value));
+    if (ruleSource.value) newRule(ruleDraftForGroup(ruleSource.value));
 }
 
 async function saveRule(id: string | null, body: ActivityRuleBody) {
@@ -424,12 +491,6 @@ async function createClient(body: CreateClientBody): Promise<Client | undefined>
 const dayLabel = computed(() => day.value.format('ddd D MMM YYYY'));
 const totalActive = computed(() => totalSeconds(segments.value));
 const hasActivity = computed(() => segments.value.length > 0);
-
-const emptyTexts: Record<ActivityGroupKind, string> = {
-    app: 'No app activity.',
-    website: 'No websites visited.',
-    document: 'No documents or windows.',
-};
 </script>
 
 <template>
@@ -503,9 +564,12 @@ const emptyTexts: Record<ActivityGroupKind, string> = {
                         :suggestions="timelineSuggestions"
                         :range="range"
                         :highlighted="highlighted"
+                        :selected-blocks="selectedBlockKeys"
+                        :icons="icons"
                         :time-format="timeFormat"
                         @select-range="selectRange"
                         @clear-range="clearSelection"
+                        @select-block="selectBlock"
                         @select-suggestion="openSuggestionByKey" />
                 </div>
 
@@ -518,8 +582,14 @@ const emptyTexts: Record<ActivityGroupKind, string> = {
                         <template v-if="outerSpan">
                             <div class="flex items-start justify-between gap-2">
                                 <div class="min-w-0">
-                                    <div class="truncate text-sm font-medium text-text-primary">
-                                        {{ selectedGroup ? selectedGroup.label : 'Selected range' }}
+                                    <div
+                                        class="line-clamp-3 break-words text-sm font-medium text-text-primary"
+                                        data-testid="activity_selection_label">
+                                        {{
+                                            selectionLabels.length
+                                                ? selectionLabels.join(', ')
+                                                : 'Selected range'
+                                        }}
                                     </div>
                                     <div class="text-xs text-text-secondary">
                                         {{ clock(outerSpan.start) }}–{{ clock(outerSpan.end) }} ·
@@ -558,16 +628,17 @@ const emptyTexts: Record<ActivityGroupKind, string> = {
                                 }}
                             </PrimaryButton>
                             <SecondaryButton
-                                v-if="selectedGroup"
+                                v-if="ruleSource"
                                 class="mt-2 w-full justify-center"
                                 data-testid="activity_create_rule"
                                 @click="ruleFromSelection">
-                                Create rule for {{ selectedGroup.label }}
+                                <span class="truncate">Create rule for {{ ruleSource.label }}</span>
                             </SecondaryButton>
                         </template>
                         <p v-else class="text-xs text-text-tertiary">
-                            Drag over the timeline to select a range, or pick an app, website or
-                            document below to create a time entry from it.
+                            Click activity in the timeline or the list below to create a time entry
+                            from it. Hold ⌘, Ctrl or Shift to select more, or drag over the timeline
+                            to select a range.
                         </p>
                     </div>
 
@@ -630,14 +701,7 @@ const emptyTexts: Record<ActivityGroupKind, string> = {
                         </ul>
                     </div>
 
-                    <div class="space-y-2 border-b border-default-background-separator p-3">
-                        <Tabs v-model="groupKind">
-                            <TabsList class="w-full">
-                                <TabsTrigger value="app" class="flex-1">Apps</TabsTrigger>
-                                <TabsTrigger value="website" class="flex-1">Websites</TabsTrigger>
-                                <TabsTrigger value="document" class="flex-1">Documents</TabsTrigger>
-                            </TabsList>
-                        </Tabs>
+                    <div class="border-b border-default-background-separator p-3">
                         <div class="relative">
                             <MagnifyingGlassIcon
                                 class="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-text-tertiary" />
@@ -651,13 +715,17 @@ const emptyTexts: Record<ActivityGroupKind, string> = {
                     </div>
 
                     <div class="min-h-0 flex-1 overflow-y-auto">
-                        <ActivityGroupList
-                            :groups="groups"
-                            :selected-key="selectedKey"
+                        <ActivityTree
+                            :tree="visibleTree"
+                            :selected-keys="selectedKeys"
+                            :icons="icons"
+                            :expand-all="search.trim() !== ''"
                             :empty-text="
-                                hasActivity ? emptyTexts[groupKind] : 'No activity on this day.'
+                                hasActivity
+                                    ? 'Nothing matches the filter.'
+                                    : 'No activity on this day.'
                             "
-                            @select="toggleGroup" />
+                            @select="selectNode" />
                     </div>
                 </aside>
             </div>

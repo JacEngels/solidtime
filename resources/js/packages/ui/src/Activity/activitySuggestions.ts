@@ -144,6 +144,7 @@ export function ruleDraftForGroup(group: {
     kind: 'app' | 'website' | 'document';
     label: string;
     appName: string;
+    domain?: string | null;
 }): Pick<
     SuggestionRule,
     'app_pattern' | 'app_match' | 'title_pattern' | 'title_match' | 'url_pattern' | 'url_match'
@@ -157,6 +158,6 @@ export function ruleDraftForGroup(group: {
         url_match: 'contains' as RuleMatch,
     };
     if (group.kind === 'app') return { ...empty, app_pattern: group.appName };
-    if (group.kind === 'website') return { ...empty, url_pattern: group.label };
+    if (group.kind === 'website') return { ...empty, url_pattern: group.domain ?? group.label };
     return { ...empty, app_pattern: group.appName, title_pattern: group.label };
 }

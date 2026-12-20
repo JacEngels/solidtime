@@ -7,20 +7,24 @@ namespace App\Http\Controllers\Api\V1;
 use App\Exceptions\Api\ActivityTrackingDisabledApiException;
 use App\Http\Requests\V1\Activity\ActivityBatchStoreRequest;
 use App\Http\Requests\V1\Activity\ActivityDestroyRequest;
+use App\Http\Requests\V1\Activity\ActivityIconsStoreRequest;
 use App\Http\Requests\V1\Activity\ActivityIndexRequest;
 use App\Http\Requests\V1\Activity\ActivitySettingsUpdateRequest;
 use App\Http\Resources\V1\Activity\ActivityDeviceResource;
+use App\Http\Resources\V1\Activity\ActivityIconResource;
 use App\Http\Resources\V1\Activity\ActivityIdlePeriodResource;
 use App\Http\Resources\V1\Activity\ActivityResource;
 use App\Http\Resources\V1\Activity\ActivitySettingsResource;
 use App\Models\Activity\Activity;
 use App\Models\Activity\ActivityDevice;
+use App\Models\Activity\ActivityIcon;
 use App\Models\Activity\ActivityIdlePeriod;
 use App\Models\Activity\ActivitySettings;
 use App\Service\Activity\ActivityService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Str;
 
 /**
  * Activity tracking of the authenticated user. Activity belongs to the user and is never visible to other users,
@@ -155,6 +159,9 @@ class ActivityController extends Controller
             ->where('user_id', $user->getKey())
             ->when($start !== null && $end !== null, fn ($query) => $query->where('start', '>=', $start)->where('start', '<', $end))
             ->delete();
+        if ($start === null) {
+            ActivityIcon::query()->whereBelongsTo($user, 'user')->delete();
+        }
 
         return [
             'data' => [
@@ -195,5 +202,68 @@ class ActivityController extends Controller
         $activityDevice->delete();
 
         return response()->json(null, 204);
+    }
+
+    /**
+     * Get the icons of apps and favicons of websites of the authenticated user
+     *
+     * @operationId getMyActivityIcons
+     */
+    public function icons(): AnonymousResourceCollection
+    {
+        $icons = ActivityIcon::query()
+            ->whereBelongsTo($this->user(), 'user')
+            ->orderBy('kind')
+            ->orderBy('name')
+            ->get();
+
+        return ActivityIconResource::collection($icons);
+    }
+
+    /**
+     * Upload icons of apps and favicons of websites
+     *
+     * Existing icons with the same kind and name are replaced.
+     *
+     * @operationId storeMyActivityIcons
+     *
+     * @return array{data: array{stored: int}}
+     *
+     * @throws ActivityTrackingDisabledApiException
+     */
+    public function storeIcons(ActivityIconsStoreRequest $request): array
+    {
+        $user = $this->user();
+        if (! ActivitySettings::forUser($user)->enabled) {
+            throw new ActivityTrackingDisabledApiException;
+        }
+
+        $now = now();
+        $rows = [];
+        foreach ($request->getIcons() as $icon) {
+            $name = ActivityIcon::normalizeName($icon['name']);
+            if ($name === '') {
+                continue;
+            }
+            // Keyed so a name sent twice in one request is stored once (the last one wins)
+            $rows[$icon['kind']."\0".$name] = [
+                'id' => (string) Str::uuid(),
+                'user_id' => $user->getKey(),
+                'kind' => $icon['kind'],
+                'name' => $name,
+                'icon' => $icon['icon'],
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+        }
+        if ($rows !== []) {
+            ActivityIcon::query()->upsert(array_values($rows), ['user_id', 'kind', 'name'], ['icon', 'updated_at']);
+        }
+
+        return [
+            'data' => [
+                'stored' => count($rows),
+            ],
+        ];
     }
 }

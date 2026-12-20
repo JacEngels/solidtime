@@ -6295,6 +6295,30 @@ const ActivityDeviceResource = z
         last_seen_at: z.union([z.string(), z.null()]),
     })
     .passthrough();
+const ActivityIconResource = z
+    .object({
+        kind: z.string(),
+        name: z.string(),
+        icon: z.string(),
+        updated_at: z.union([z.string(), z.null()]),
+    })
+    .passthrough();
+const ActivityIconsStoreRequest = z
+    .object({
+        icons: z
+            .array(
+                z
+                    .object({
+                        kind: z.enum(['app', 'domain']),
+                        name: z.string().max(255),
+                        icon: z.string().max(200000),
+                    })
+                    .passthrough()
+            )
+            .min(1)
+            .max(50),
+    })
+    .passthrough();
 const ActivityResource = z
     .object({
         id: z.string(),
@@ -6467,6 +6491,31 @@ const endpoints5 = makeApi([
         alias: 'getMyActivityDevices',
         requestFormat: 'json',
         response: z.object({ data: z.array(ActivityDeviceResource) }).passthrough(),
+        errors: [...activityErrors],
+    },
+    {
+        method: 'get',
+        path: '/v1/users/me/activity-icons',
+        alias: 'getMyActivityIcons',
+        requestFormat: 'json',
+        response: z.object({ data: z.array(ActivityIconResource) }).passthrough(),
+        errors: [...activityErrors],
+    },
+    {
+        method: 'put',
+        path: '/v1/users/me/activity-icons',
+        alias: 'storeMyActivityIcons',
+        requestFormat: 'json',
+        parameters: [
+            {
+                name: 'body',
+                type: 'Body',
+                schema: ActivityIconsStoreRequest,
+            },
+        ],
+        response: z
+            .object({ data: z.object({ stored: z.number().int() }).passthrough() })
+            .passthrough(),
         errors: [...activityErrors],
     },
     {
