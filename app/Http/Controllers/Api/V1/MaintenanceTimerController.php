@@ -36,8 +36,6 @@ class MaintenanceTimerController extends Controller
      *
      * @operationId getMaintenanceTimer
      *
-     * @return JsonResponse{data: array<string, mixed>|null, project: array{id: string, name: string, color: string}|null}
-     *
      * @throws AuthorizationException
      */
     public function show(Organization $organization): JsonResponse
