@@ -19,6 +19,8 @@ import { Field, FieldGroup, FieldLabel } from '@/packages/ui/src/field';
 import ProjectBillableRateModal from '@/packages/ui/src/Project/ProjectBillableRateModal.vue';
 import { getOrganizationCurrencyString } from '@/utils/money';
 import ProjectEditBillableSection from '@/packages/ui/src/Project/ProjectEditBillableSection.vue';
+import ProjectBudgetSection from '@/packages/ui/src/Project/ProjectBudgetSection.vue';
+import { canUseBillableRates } from '@/utils/billing';
 import ProjectVisibilitySelect from '@/packages/ui/src/Project/ProjectVisibilitySelect.vue';
 import { isAllowedToPerformPremiumAction } from '@/utils/billing';
 import { useOrganizationQuery } from '@/utils/useOrganizationQuery';
@@ -46,6 +48,7 @@ const project = ref<CreateProjectBody>({
     is_billable: props.originalProject.is_billable,
     estimated_time: props.originalProject.estimated_time,
     is_public: props.originalProject.is_public,
+    budget: props.originalProject.budget ?? null,
 });
 
 async function submit() {
@@ -124,6 +127,10 @@ async function submitBillableRate() {
                     :currency="getOrganizationCurrencyString()"
                     :organization-billable-rate="organization?.billable_rate ?? null"
                     @submit="submit"></ProjectEditBillableSection>
+                <ProjectBudgetSection
+                    v-if="canUseBillableRates()"
+                    v-model="project.budget"
+                    :currency="getOrganizationCurrencyString()"></ProjectBudgetSection>
                 <EstimatedTimeSection
                     v-if="isAllowedToPerformPremiumAction()"
                     v-model="project.estimated_time"

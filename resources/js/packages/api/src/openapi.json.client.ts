@@ -486,6 +486,7 @@ const ProjectResource = z
         estimated_time: z.union([z.number(), z.null()]),
         spent_time: z.number().int(),
         is_public: z.boolean(),
+        budget: z.union([z.number(), z.null()]).optional(),
     })
     .passthrough();
 const ProjectStoreRequest = z
@@ -497,6 +498,7 @@ const ProjectStoreRequest = z
         client_id: z.union([z.string(), z.null()]).optional(),
         estimated_time: z.union([z.number(), z.null()]).optional(),
         is_public: z.boolean().optional(),
+        budget: z.union([z.number(), z.null()]).optional(),
     })
     .passthrough();
 const ProjectUpdateRequest = z
@@ -509,6 +511,7 @@ const ProjectUpdateRequest = z
         client_id: z.union([z.string(), z.null()]).optional(),
         billable_rate: z.union([z.number(), z.null()]).optional(),
         estimated_time: z.union([z.number(), z.null()]).optional(),
+        budget: z.union([z.number(), z.null()]).optional(),
     })
     .passthrough();
 const ProjectMemberResource = z
@@ -6389,6 +6392,25 @@ const ActivityRuleStoreRequest = z
     .partial()
     .passthrough();
 
+const DashboardEntryResource = z
+    .object({
+        id: z.string(),
+        start: z.string(),
+        end: z.union([z.string(), z.null()]),
+        duration: z.number().int(),
+        member_id: z.string(),
+        user_name: z.string(),
+        project_id: z.union([z.string(), z.null()]),
+        project_name: z.union([z.string(), z.null()]),
+        project_color: z.union([z.string(), z.null()]),
+        client_id: z.union([z.string(), z.null()]),
+        client_name: z.union([z.string(), z.null()]),
+        tags: z.array(z.string()),
+        billable: z.boolean(),
+        description: z.union([z.string(), z.null()]),
+        value: z.union([z.number(), z.null()]),
+    })
+    .passthrough();
 const activityErrors = [
     {
         status: 401,
@@ -6594,6 +6616,22 @@ const endpoints5 = makeApi([
             { name: 'activityRule', type: 'Path', schema: z.string() },
         ],
         response: z.void(),
+        errors: [...activityErrors],
+    },
+    {
+        method: 'get',
+        path: '/v1/organizations/:organization/dashboard-entries',
+        alias: 'getDashboardEntries',
+        description: `Time entries of a period or project for the dashboards, with their value (also for time entries that are not billable).`,
+        requestFormat: 'json',
+        parameters: [
+            { name: 'organization', type: 'Path', schema: z.string() },
+            { name: 'start', type: 'Query', schema: z.string().optional() },
+            { name: 'end', type: 'Query', schema: z.string().optional() },
+            { name: 'project_id', type: 'Query', schema: z.string().optional() },
+            { name: 'client_id', type: 'Query', schema: z.string().optional() },
+        ],
+        response: z.object({ data: z.array(DashboardEntryResource) }).passthrough(),
         errors: [...activityErrors],
     },
 ]);

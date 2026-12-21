@@ -7,6 +7,7 @@ import {
     CalendarIcon,
     ComputerDesktopIcon,
     ChartBarIcon,
+    PresentationChartBarIcon,
     ClockIcon,
     Cog6ToothIcon,
     CreditCardIcon,
@@ -32,6 +33,7 @@ import {
     canManageBilling,
     canUpdateOrganization,
     canViewClients,
+    canViewAllTimeEntries,
     canViewGoals,
     canViewInvoices,
     canViewMembers,
@@ -245,6 +247,12 @@ const page = usePage<{
                                 "
                                 :href="route('reporting')">
                             </NavigationSidebarItem>
+                            <NavigationSidebarItem
+                                v-if="canViewAllTimeEntries()"
+                                title="Dashboards"
+                                :icon="PresentationChartBarIcon"
+                                :current="route().current('dashboards')"
+                                :href="route('dashboards')"></NavigationSidebarItem>
                             <NavigationSidebarItem
                                 v-if="canViewGoals()"
                                 title="Goals"

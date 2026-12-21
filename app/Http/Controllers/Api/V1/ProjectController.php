@@ -102,6 +102,7 @@ class ProjectController extends Controller
         $project->color = $request->input('color');
         $project->is_billable = $canUseBillableRates && $request->boolean('is_billable');
         $project->billable_rate = $canUseBillableRates ? $request->getBillableRate() : null;
+        $project->budget = $canUseBillableRates ? $request->getBudget() : null;
         $project->client_id = $request->input('client_id');
         $project->is_public = $request->getIsPublic();
         if ($this->canAccessPremiumFeatures($organization) && $request->has('estimated_time')) {
@@ -143,6 +144,9 @@ class ProjectController extends Controller
         $clientIdChanged = false;
         if ($request->has('billable_rate') && $canUseBillableRates) {
             $project->billable_rate = $request->getBillableRate();
+        }
+        if ($request->has('budget') && $canUseBillableRates) {
+            $project->budget = $request->getBudget();
         }
         if ($project->client_id !== $request->input('client_id')) {
             $project->client_id = $request->input('client_id');

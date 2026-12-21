@@ -16,6 +16,7 @@ const props = defineProps<{
     focus?: boolean;
     currency: string;
     disabled?: boolean;
+    placeholder?: string;
 }>();
 
 const model = defineModel<number | null>({
@@ -52,7 +53,7 @@ function formatValue(modelValue: number | null) {
             @update:model-value="(value) => (model = value ? value * 100 : null)">
             <NumberFieldContent>
                 <NumberFieldDecrement />
-                <NumberFieldInput placeholder="Billable Rate" />
+                <NumberFieldInput :placeholder="placeholder ?? 'Billable Rate'" />
                 <NumberFieldIncrement />
             </NumberFieldContent>
         </NumberField>
