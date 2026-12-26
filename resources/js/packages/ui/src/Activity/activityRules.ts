@@ -55,10 +55,12 @@ export function byPriority<T extends { priority: number }>(rules: T[]): T[] {
 
 /** Rule fields prefilled from a selected group of activity */
 export function ruleDraftForGroup(group: {
-    kind: 'app' | 'website' | 'document';
+    kind: 'app' | 'website' | 'page' | 'document';
     label: string;
     appName: string;
     domain?: string | null;
+    address?: string;
+    segments?: Pick<ActivitySegment, 'url'>[];
 }): Pick<
     MatchRule,
     | 'app_pattern'
@@ -82,6 +84,17 @@ export function ruleDraftForGroup(group: {
     if (group.kind === 'app') return { ...empty, app_pattern: group.appName };
     if (group.kind === 'website') {
         return { ...empty, url_pattern: group.domain ?? group.label, priority: 10 };
+    }
+    if (group.kind === 'page') {
+        const address = group.address ?? group.label;
+        // The home page is part of every URL of the site, so it has to match exactly
+        const url = group.label === '/' ? group.segments?.[0]?.url : null;
+        return {
+            ...empty,
+            url_pattern: (url ?? address).slice(0, 500),
+            url_match: url ? 'equals' : 'contains',
+            priority: 20,
+        };
     }
     // A window without a title is listed under the name of its app
     if (group.label === group.appName) return { ...empty, app_pattern: group.appName };

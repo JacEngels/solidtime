@@ -30,14 +30,14 @@ const emit = defineEmits<{
 
 const expanded = ref(new Set<string>());
 
-function isExpanded(app: ActivityAppNode): boolean {
-    return props.expandAll || expanded.value.has(app.key);
+function isExpanded(node: ActivityNode): boolean {
+    return props.expandAll || expanded.value.has(node.key);
 }
 
-function toggleExpanded(app: ActivityAppNode) {
+function toggleExpanded(node: ActivityNode) {
     const next = new Set(expanded.value);
-    if (next.has(app.key)) next.delete(app.key);
-    else next.add(app.key);
+    if (next.has(node.key)) next.delete(node.key);
+    else next.add(node.key);
     expanded.value = next;
 }
 
@@ -51,69 +51,76 @@ function iconFor(node: ActivityNode): string | null {
 
 interface Row {
     node: ActivityNode;
-    app: ActivityAppNode | null;
+    /** 0: app, 1: website or document, 2: page */
+    depth: 0 | 1 | 2;
     project: { name: string; color: string } | null;
 }
 
-const groups = computed(() =>
-    props.tree.map((app) => ({
-        app,
-        rows: [
-            { node: app, app, project: props.projectOf(app) },
-            ...(isExpanded(app)
-                ? app.items.map((node) => ({ node, app: null, project: props.projectOf(node) }))
-                : []),
-        ] satisfies Row[],
-    }))
-);
+function rowsOf(node: ActivityNode, depth: Row['depth']): Row[] {
+    const row = { node, depth, project: props.projectOf(node) };
+    if (!node.items || !isExpanded(node)) return [row];
+    return [row, ...node.items.flatMap((item) => rowsOf(item, depth === 0 ? 1 : 2))];
+}
+
+const groups = computed(() => props.tree.map((app) => ({ app, rows: rowsOf(app, 0) })));
+
+const ROW_CLASSES = ['py-2 pl-2', 'py-1.5 pl-9', 'py-1 pl-[4.25rem]'];
+const TEST_IDS = ['activity_app_row', 'activity_item', 'activity_page'];
 </script>
 
 <template>
     <ul class="divide-y divide-default-background-separator">
         <li v-for="group in groups" :key="group.app.key" data-testid="activity_app" class="py-0.5">
             <div
-                v-for="{ node, app, project } in group.rows"
+                v-for="{ node, depth, project } in group.rows"
                 :key="node.key"
-                :data-testid="app ? 'activity_app_row' : 'activity_item'"
+                :data-testid="TEST_IDS[depth]"
                 class="flex items-center gap-2 pr-3 transition"
                 :class="[
-                    app ? 'py-2 pl-2' : 'py-1.5 pl-9',
+                    ROW_CLASSES[depth],
                     selectedKeys.has(node.key)
                         ? 'bg-accent-500/15'
                         : 'hover:bg-card-background-active',
                 ]"
                 @contextmenu="emit('menu', node)">
                 <button
-                    v-if="app"
+                    v-if="node.items"
                     type="button"
                     class="rounded p-0.5 text-text-tertiary hover:text-text-primary"
-                    :aria-label="isExpanded(app) ? `Collapse ${app.label}` : `Expand ${app.label}`"
-                    :aria-expanded="isExpanded(app)"
-                    data-testid="activity_app_toggle"
-                    @click="toggleExpanded(app)">
+                    :aria-label="
+                        isExpanded(node) ? `Collapse ${node.label}` : `Expand ${node.label}`
+                    "
+                    :aria-expanded="isExpanded(node)"
+                    :data-testid="depth === 0 ? 'activity_app_toggle' : 'activity_website_toggle'"
+                    @click="toggleExpanded(node)">
                     <ChevronRightIcon
                         class="h-4 w-4 transition-transform"
-                        :class="{ 'rotate-90': isExpanded(app) }" />
+                        :class="{ 'rotate-90': isExpanded(node) }" />
                 </button>
+                <!-- Keeps documents in line with websites, which have a chevron -->
+                <span v-else-if="depth === 1" class="w-5 shrink-0" />
                 <input
                     type="checkbox"
                     class="h-4 w-4 shrink-0 rounded border-input-border bg-transparent text-accent-500 focus:ring-ring focus:ring-offset-0"
                     :checked="selectedKeys.has(node.key)"
-                    :aria-label="`Select ${node.label}`"
+                    :aria-label="`Select ${node.address ?? node.label}`"
                     @change="emit('select', node, true)" />
                 <button
                     type="button"
                     data-testid="activity_group"
                     class="flex min-w-0 flex-1 items-center gap-2 text-left"
-                    :title="node.label"
+                    :title="node.address ?? node.label"
                     @click="onRowClick(node, $event)">
                     <ActivityIcon
+                        v-if="depth < 2"
                         :src="iconFor(node)"
                         :name="node.domain ?? node.appName"
-                        :size="app ? 16 : 14" />
+                        :size="depth === 0 ? 16 : 14" />
                     <span
                         class="min-w-0 flex-1 truncate text-sm"
-                        :class="app ? 'font-medium text-text-primary' : 'text-text-secondary'">
+                        :class="
+                            depth === 0 ? 'font-medium text-text-primary' : 'text-text-secondary'
+                        ">
                         {{ node.label }}
                     </span>
                     <span
