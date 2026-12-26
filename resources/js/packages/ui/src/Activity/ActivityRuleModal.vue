@@ -8,8 +8,8 @@ import TextInput from '@/packages/ui/src/Input/TextInput.vue';
 import TimeTrackerProjectTaskDropdown from '@/packages/ui/src/TimeTracker/TimeTrackerProjectTaskDropdown.vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '..';
 import { formatHumanReadableDuration } from '../utils/time';
-import { ruleMatches, type RuleMatch, type SuggestionRule } from './activitySuggestions';
-import type { ActivitySegment } from './activityTimeline';
+import { ruleMatches, type RuleMatch, type MatchRule } from './activityRules';
+import { unionSeconds, type ActivitySegment } from './activityTimeline';
 import type {
     ActivityRule,
     ActivityRuleBody,
@@ -32,6 +32,7 @@ export type ActivityRuleDraft = Partial<
         | 'title_match'
         | 'url_pattern'
         | 'url_match'
+        | 'priority'
     >
 >;
 
@@ -110,11 +111,11 @@ watch(show, (value) => {
         title_match: source.title_match ?? base.title_match,
         url_pattern: source.url_pattern ?? '',
         url_match: source.url_match ?? base.url_match,
+        priority: source.priority ?? base.priority,
     };
     if (props.rule) {
         form.value.billable =
             props.rule.billable === null ? 'default' : props.rule.billable ? 'true' : 'false';
-        form.value.priority = props.rule.priority;
         form.value.merge_gap_minutes = props.rule.merge_gap_minutes;
         form.value.min_duration_minutes = props.rule.min_duration_minutes;
     }
@@ -142,12 +143,8 @@ const body = computed<ActivityRuleBody>(() => ({
 
 // What the rule matches on the shown day
 const previewSeconds = computed(() => {
-    const rule = { ...body.value, id: 'preview' } as SuggestionRule;
-    return (
-        props.previewSegments
-            .filter((segment) => ruleMatches(rule, segment))
-            .reduce((sum, segment) => sum + (segment.end - segment.start), 0) / 1000
-    );
+    const rule = { ...body.value, id: 'preview' } as MatchRule;
+    return unionSeconds(props.previewSegments.filter((segment) => ruleMatches(rule, segment)));
 });
 const hasPattern = computed(
     () => !!(body.value.app_pattern || body.value.title_pattern || body.value.url_pattern)
@@ -232,9 +229,7 @@ const matchLabels: Record<RuleMatch, string> = {
                 </div>
 
                 <div>
-                    <div class="mb-2 text-sm font-medium text-text-primary">
-                        Suggest a time entry
-                    </div>
+                    <div class="mb-2 text-sm font-medium text-text-primary">Assign it to</div>
                     <div class="space-y-2">
                         <TextInput
                             v-model="form.description"
@@ -242,6 +237,9 @@ const matchLabels: Record<RuleMatch, string> = {
                             name="rule_description"
                             aria-label="Description"
                             placeholder="Description (optional)" />
+                        <p v-if="!form.project_id" class="text-xs text-text-tertiary">
+                            Without a project the rule does nothing.
+                        </p>
                         <div class="flex items-center gap-2">
                             <div class="min-w-0 flex-1">
                                 <TimeTrackerProjectTaskDropdown
@@ -276,35 +274,15 @@ const matchLabels: Record<RuleMatch, string> = {
                     </div>
                 </div>
 
-                <div class="grid grid-cols-3 gap-3">
-                    <label class="text-xs text-text-secondary">
-                        Join gaps up to (min)
-                        <TextInput
-                            v-model="form.merge_gap_minutes"
-                            type="number"
-                            min="0"
-                            max="120"
-                            class="mt-1 w-full" />
-                    </label>
-                    <label class="text-xs text-text-secondary">
-                        Minimum length (min)
-                        <TextInput
-                            v-model="form.min_duration_minutes"
-                            type="number"
-                            min="0"
-                            max="480"
-                            class="mt-1 w-full" />
-                    </label>
-                    <label class="text-xs text-text-secondary">
-                        Priority
-                        <TextInput
-                            v-model="form.priority"
-                            type="number"
-                            min="-1000"
-                            max="1000"
-                            class="mt-1 w-full" />
-                    </label>
-                </div>
+                <label class="block w-40 text-xs text-text-secondary">
+                    Priority
+                    <TextInput
+                        v-model="form.priority"
+                        type="number"
+                        min="-1000"
+                        max="1000"
+                        class="mt-1 w-full" />
+                </label>
 
                 <p
                     v-if="hasPattern"

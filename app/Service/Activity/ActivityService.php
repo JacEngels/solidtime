@@ -7,6 +7,7 @@ namespace App\Service\Activity;
 use App\Models\Activity\Activity;
 use App\Models\Activity\ActivityDevice;
 use App\Models\Activity\ActivityIdlePeriod;
+use App\Models\Activity\ActivityLine;
 use App\Models\Activity\ActivitySettings;
 use App\Models\User;
 use Illuminate\Support\Carbon;
@@ -131,7 +132,7 @@ class ActivityService
     }
 
     /**
-     * Deletes activities and idle periods that are older than the retention period of their user
+     * Deletes activities, idle periods and lines that are older than the retention period of their user
      *
      * @return int Number of deleted activities
      */
@@ -141,6 +142,9 @@ class ActivityService
 
         $deleted = Activity::query()
             ->whereRaw('"end" < (now() at time zone \'UTC\') - '.sprintf($retention, 'activities'))
+            ->delete();
+        ActivityLine::query()
+            ->whereRaw('"date" < (now() at time zone \'UTC\') - '.sprintf($retention, 'activity_lines'))
             ->delete();
         ActivityIdlePeriod::query()
             ->whereRaw('"end" < (now() at time zone \'UTC\') - '.sprintf($retention, 'activity_idle_periods'))

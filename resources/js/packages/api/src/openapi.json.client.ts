@@ -6392,6 +6392,57 @@ const ActivityRuleStoreRequest = z
     .partial()
     .passthrough();
 
+const ActivityAssignmentType = z.enum(['project', 'not_work', 'unassigned']);
+const ActivityAssignmentResource = z
+    .object({
+        activity_id: z.string(),
+        start: z.union([z.string(), z.null()]),
+        end: z.union([z.string(), z.null()]),
+        type: ActivityAssignmentType,
+        project_id: z.union([z.string(), z.null()]),
+        activity_line_id: z.union([z.string(), z.null()]),
+    })
+    .passthrough();
+const ActivityAssignmentReplaceRequest = z
+    .object({
+        activity_ids: z.array(z.string()),
+        assignments: z.array(ActivityAssignmentResource),
+    })
+    .passthrough();
+const ActivityEntryMode = z.enum(['total', 'blocks']);
+const ActivityLineResource = z
+    .object({
+        id: z.string(),
+        project_id: z.string(),
+        task_id: z.union([z.string(), z.null()]),
+        date: z.string(),
+        is_default: z.boolean(),
+        description: z.union([z.string(), z.null()]),
+        entry_mode: z.union([ActivityEntryMode, z.null()]),
+        logged_seconds: z.union([z.number().int(), z.null()]),
+        time_entry_ids: z.array(z.string()),
+    })
+    .passthrough();
+const ActivityLineStoreRequest = z
+    .object({
+        project_id: z.string(),
+        task_id: z.union([z.string(), z.null()]).optional(),
+        date: z.string(),
+        is_default: z.boolean(),
+        description: z.union([z.string(), z.null()]).optional(),
+        entry_mode: z.union([ActivityEntryMode, z.null()]).optional(),
+    })
+    .passthrough();
+const ActivityLineUpdateRequest = z
+    .object({
+        description: z.union([z.string(), z.null()]),
+        entry_mode: z.union([ActivityEntryMode, z.null()]),
+        logged_seconds: z.union([z.number().int(), z.null()]),
+        time_entry_ids: z.array(z.string()),
+    })
+    .partial()
+    .passthrough();
+
 const DashboardEntryResource = z
     .object({
         id: z.string(),
@@ -6614,6 +6665,82 @@ const endpoints5 = makeApi([
         parameters: [
             { name: 'organization', type: 'Path', schema: z.string() },
             { name: 'activityRule', type: 'Path', schema: z.string() },
+        ],
+        response: z.void(),
+        errors: [...activityErrors],
+    },
+    {
+        method: 'get',
+        path: '/v1/organizations/:organization/activity-assignments',
+        alias: 'getMyActivityAssignments',
+        requestFormat: 'json',
+        parameters: [
+            { name: 'organization', type: 'Path', schema: z.string() },
+            { name: 'start', type: 'Query', schema: z.string() },
+            { name: 'end', type: 'Query', schema: z.string() },
+        ],
+        response: z.object({ data: z.array(ActivityAssignmentResource) }).passthrough(),
+        errors: [...activityErrors],
+    },
+    {
+        method: 'put',
+        path: '/v1/organizations/:organization/activity-assignments',
+        alias: 'replaceMyActivityAssignments',
+        requestFormat: 'json',
+        parameters: [
+            { name: 'body', type: 'Body', schema: ActivityAssignmentReplaceRequest },
+            { name: 'organization', type: 'Path', schema: z.string() },
+        ],
+        response: z
+            .object({ data: z.object({ assignments: z.number().int() }).passthrough() })
+            .passthrough(),
+        errors: [...activityErrors],
+    },
+    {
+        method: 'get',
+        path: '/v1/organizations/:organization/activity-lines',
+        alias: 'getMyActivityLines',
+        requestFormat: 'json',
+        parameters: [
+            { name: 'organization', type: 'Path', schema: z.string() },
+            { name: 'date', type: 'Query', schema: z.string() },
+        ],
+        response: z.object({ data: z.array(ActivityLineResource) }).passthrough(),
+        errors: [...activityErrors],
+    },
+    {
+        method: 'post',
+        path: '/v1/organizations/:organization/activity-lines',
+        alias: 'createMyActivityLine',
+        requestFormat: 'json',
+        parameters: [
+            { name: 'body', type: 'Body', schema: ActivityLineStoreRequest },
+            { name: 'organization', type: 'Path', schema: z.string() },
+        ],
+        response: z.object({ data: ActivityLineResource }).passthrough(),
+        errors: [...activityErrors],
+    },
+    {
+        method: 'put',
+        path: '/v1/organizations/:organization/activity-lines/:activityLine',
+        alias: 'updateMyActivityLine',
+        requestFormat: 'json',
+        parameters: [
+            { name: 'body', type: 'Body', schema: ActivityLineUpdateRequest },
+            { name: 'organization', type: 'Path', schema: z.string() },
+            { name: 'activityLine', type: 'Path', schema: z.string() },
+        ],
+        response: z.object({ data: ActivityLineResource }).passthrough(),
+        errors: [...activityErrors],
+    },
+    {
+        method: 'delete',
+        path: '/v1/organizations/:organization/activity-lines/:activityLine',
+        alias: 'deleteMyActivityLine',
+        requestFormat: 'json',
+        parameters: [
+            { name: 'organization', type: 'Path', schema: z.string() },
+            { name: 'activityLine', type: 'Path', schema: z.string() },
         ],
         response: z.void(),
         errors: [...activityErrors],

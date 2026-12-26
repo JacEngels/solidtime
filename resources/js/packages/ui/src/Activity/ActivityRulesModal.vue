@@ -46,9 +46,9 @@ function target(rule: ActivityRule): { label: string; color: string } {
 
         <template #content>
             <p class="mb-4 text-sm">
-                Rules turn matching activity into suggested time entries on the Activity page. They
-                are personal: nobody else in the organization sees them. When several rules match,
-                the one with the highest priority wins.
+                Rules assign matching activity to a project on the Activity page. They are personal:
+                nobody else in the organization sees them. When several rules match, the one with
+                the highest priority wins. What you assign by hand always goes first.
             </p>
             <ul
                 v-if="rules.length"
@@ -86,8 +86,8 @@ function target(rule: ActivityRule): { label: string; color: string } {
                 </li>
             </ul>
             <p v-else class="text-sm text-text-tertiary">
-                No rules yet. Pick an app, website or document on the Activity page and choose
-                "Create rule", or start from scratch.
+                No rules yet. Turn on "Always assign these" when you assign an app, website or
+                document, or start from scratch.
             </p>
         </template>
 

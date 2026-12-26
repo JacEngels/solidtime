@@ -3,7 +3,9 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Api\FallbackController;
+use App\Http\Controllers\Api\V1\ActivityAssignmentController;
 use App\Http\Controllers\Api\V1\ActivityController;
+use App\Http\Controllers\Api\V1\ActivityLineController;
 use App\Http\Controllers\Api\V1\ActivityRuleController;
 use App\Http\Controllers\Api\V1\ApiTokenController;
 use App\Http\Controllers\Api\V1\ChartController;
@@ -188,6 +190,18 @@ Route::prefix('v1')->name('v1.')->group(static function (): void {
             Route::get('/maintenance-timer', [MaintenanceTimerController::class, 'show'])->name('show');
             Route::post('/maintenance-timer', [MaintenanceTimerController::class, 'start'])->name('start')->middleware('check-organization-blocked');
             Route::post('/maintenance-timer/stop', [MaintenanceTimerController::class, 'stop'])->name('stop');
+        });
+
+        // Activity assigned to projects (personal: only the activity of the authenticated user)
+        Route::name('activity-assignments.')->prefix('/organizations/{organization}')->group(static function (): void {
+            Route::get('/activity-assignments', [ActivityAssignmentController::class, 'index'])->name('index');
+            Route::put('/activity-assignments', [ActivityAssignmentController::class, 'replace'])->name('replace');
+        });
+        Route::name('activity-lines.')->prefix('/organizations/{organization}')->group(static function (): void {
+            Route::get('/activity-lines', [ActivityLineController::class, 'index'])->name('index');
+            Route::post('/activity-lines', [ActivityLineController::class, 'store'])->name('store');
+            Route::put('/activity-lines/{activityLine}', [ActivityLineController::class, 'update'])->name('update')->whereUuid('activityLine');
+            Route::delete('/activity-lines/{activityLine}', [ActivityLineController::class, 'destroy'])->name('destroy')->whereUuid('activityLine');
         });
 
         // Activity rules (personal: only the rules of the authenticated user)
