@@ -92,6 +92,21 @@ describe('byPriority', () => {
 });
 
 describe('ruleDraftForGroup', () => {
+    it('matches a page on its URL, and the home page exactly', () => {
+        const page = { kind: 'page' as const, appName: 'Chrome', domain: 'example.com' };
+        expect(
+            ruleDraftForGroup({ ...page, label: '/docs', address: 'example.com/docs' })
+        ).toMatchObject({ url_pattern: 'example.com/docs', url_match: 'contains', priority: 20 });
+        expect(
+            ruleDraftForGroup({
+                ...page,
+                label: '/',
+                address: 'example.com',
+                segments: [{ url: 'https://example.com/' }],
+            })
+        ).toMatchObject({ url_pattern: 'https://example.com/', url_match: 'equals' });
+    });
+
     it('prefills patterns for each kind of group', () => {
         expect(ruleDraftForGroup({ kind: 'app', label: 'Code', appName: 'Code' }).app_pattern).toBe(
             'Code'

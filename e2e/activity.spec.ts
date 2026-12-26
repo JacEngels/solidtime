@@ -413,6 +413,8 @@ test('shows uploaded app icons and favicons', async ({ page, ctx }) => {
     const firefox = page.getByTestId('activity_app').filter({ hasText: 'Firefox' });
     await firefox.getByTestId('activity_app_toggle').click();
     await expect(firefox.getByTestId('activity_item').locator('img')).toHaveAttribute('src', png);
+    await firefox.getByTestId('activity_website_toggle').click();
+    await expect(firefox.getByTestId('activity_page')).toContainText('/page');
     await expect(page.getByTestId('activity_block').first().locator('img')).toHaveAttribute(
         'src',
         png

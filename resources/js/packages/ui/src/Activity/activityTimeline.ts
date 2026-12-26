@@ -1,6 +1,6 @@
 /**
  * Pure helpers for the activity timeline: turns uploaded window activity into
- * segments for one day, builds a tree of apps with their websites and documents, and merges
+ * segments for one day, builds a tree of apps with their websites (and URLs) and documents, and merges
  * segments into contiguous spans for drawing and for creating time entries.
  */
 
@@ -36,9 +36,9 @@ export interface ActivitySegment {
     url: string | null;
 }
 
-export type ActivityNodeKind = 'app' | 'website' | 'document';
+export type ActivityNodeKind = 'app' | 'website' | 'page' | 'document';
 
-/** An app, or a website or document within an app */
+/** An app, a website or document within an app, or a page (URL) of a website */
 export interface ActivityNode<S extends ActivitySegment = ActivitySegment> {
     kind: ActivityNodeKind;
     /** Unique within the tree */
@@ -49,6 +49,10 @@ export interface ActivityNode<S extends ActivitySegment = ActivitySegment> {
     domain: string | null;
     seconds: number;
     segments: S[];
+    /** URL without scheme and "www.", pages only */
+    address?: string;
+    /** Pages of a website, largest first */
+    items?: ActivityNode<S>[];
 }
 
 export interface ActivityAppNode<
@@ -186,11 +190,35 @@ function sortBySeconds<T extends { seconds: number }>(nodes: T[]): T[] {
 }
 
 /**
+ * A URL without scheme, "www." and trailing slash (address), and the part of it after the
+ * host (path). Query and hash are kept, as they often are what tells pages apart.
+ */
+function splitUrl(url: string): { address: string; path: string } {
+    const address = url
+        .replace(/^[a-z][a-z0-9+.-]*:\/\//i, '')
+        .replace(/^www\./i, '')
+        .replace(/\/$/, '');
+    const hostEnd = address.search(/[/?#]/);
+    const rest = hostEnd === -1 ? '' : address.slice(hostEnd);
+    return { address, path: rest.startsWith('/') ? rest : '/' + rest };
+}
+
+function withSeconds<S extends ActivitySegment>(
+    nodes: Iterable<ActivityNode<S>>
+): ActivityNode<S>[] {
+    return sortBySeconds(
+        [...nodes].map((node) => ({ ...node, seconds: unionSeconds(node.segments) }))
+    );
+}
+
+/**
  * Activity as a tree: apps (case-insensitive) with the websites (by domain) and
- * documents (by window title) used in them, largest first.
+ * documents (by window title) used in them, and the pages (by URL) of each website,
+ * largest first.
  */
 export function buildActivityTree<S extends ActivitySegment>(segments: S[]): ActivityAppNode<S>[] {
     const apps = new Map<string, ActivityAppNode<S> & { itemMap: Map<string, ActivityNode<S>> }>();
+    const pageMaps = new Map<string, Map<string, ActivityNode<S>>>();
     for (const segment of segments) {
         const appKey = 'app:' + segment.appName.toLowerCase();
         let app = apps.get(appKey);
@@ -227,24 +255,45 @@ export function buildActivityTree<S extends ActivitySegment>(segments: S[]): Act
             app.itemMap.set(itemKey, item);
         }
         item.segments.push(segment);
+
+        if (!isWebsite || !segment.url) continue;
+        const { address, path } = splitUrl(segment.url);
+        const pageKey = `${itemKey}\u0000${address}`;
+        let pages = pageMaps.get(itemKey);
+        if (!pages) pageMaps.set(itemKey, (pages = new Map()));
+        let page = pages.get(pageKey);
+        if (!page) {
+            page = {
+                kind: 'page',
+                key: pageKey,
+                label: path,
+                address,
+                appName: app.appName,
+                domain: segment.domain,
+                seconds: 0,
+                segments: [],
+            };
+            pages.set(pageKey, page);
+        }
+        page.segments.push(segment);
     }
     return sortBySeconds(
         [...apps.values()].map(({ itemMap, ...app }) => ({
             ...app,
             seconds: unionSeconds(app.segments),
-            items: sortBySeconds(
-                [...itemMap.values()].map((item) => ({
-                    ...item,
-                    seconds: unionSeconds(item.segments),
-                }))
+            items: withSeconds(
+                [...itemMap.values()].map((item) => {
+                    const pages = pageMaps.get(item.key);
+                    return pages ? { ...item, items: withSeconds(pages.values()) } : item;
+                })
             ),
         }))
     );
 }
 
 /**
- * Apps whose name contains the query keep all their items; other apps keep only
- * the items that contain it (case-insensitive).
+ * Apps and websites whose name contains the query keep everything in them; others keep
+ * only the items and pages that contain it (case-insensitive).
  */
 export function filterActivityTree<S extends ActivitySegment>(
     tree: ActivityAppNode<S>[],
@@ -252,26 +301,36 @@ export function filterActivityTree<S extends ActivitySegment>(
 ): ActivityAppNode<S>[] {
     const needle = query.trim().toLowerCase();
     if (!needle) return tree;
+    const matches = (node: ActivityNode<S>) =>
+        (node.address ?? node.label).toLowerCase().includes(needle);
     const result: ActivityAppNode<S>[] = [];
     for (const app of tree) {
         if (app.label.toLowerCase().includes(needle)) {
             result.push(app);
             continue;
         }
-        const items = app.items.filter((item) => item.label.toLowerCase().includes(needle));
+        const items: ActivityNode<S>[] = [];
+        for (const item of app.items) {
+            const pages = item.items?.filter(matches) ?? [];
+            if (matches(item)) items.push(item);
+            else if (pages.length) items.push({ ...item, items: pages });
+        }
         if (items.length) result.push({ ...app, items });
     }
     return result;
 }
 
-/** All nodes of the tree (apps and their items) by key */
+/** All nodes of the tree (apps, their items and pages) by key */
 export function indexActivityTree<S extends ActivitySegment>(
     tree: ActivityAppNode<S>[]
 ): Map<string, ActivityNode<S>> {
     const index = new Map<string, ActivityNode<S>>();
     for (const app of tree) {
         index.set(app.key, app);
-        for (const item of app.items) index.set(item.key, item);
+        for (const item of app.items) {
+            index.set(item.key, item);
+            for (const page of item.items ?? []) index.set(page.key, page);
+        }
     }
     return index;
 }

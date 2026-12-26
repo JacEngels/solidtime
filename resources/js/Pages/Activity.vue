@@ -403,7 +403,9 @@ const selectionLabel = computed(() => {
     const what =
         selectionCount.value > 1
             ? `${selectionCount.value} items`
-            : (selectedNodes.value[0]?.label ?? selectedBlocks.value[0]!.items[0]!.label);
+            : (selectedNodes.value[0]?.address ??
+              selectedNodes.value[0]?.label ??
+              selectedBlocks.value[0]!.items[0]!.label);
     return `${what} · ${shortDuration(selectionSeconds.value)}`;
 });
 const highlighted = computed(() =>
@@ -504,7 +506,7 @@ const pickerProjects = computed<PickerProject[]>(() =>
         }))
         .sort((a, b) => a.name.localeCompare(b.name))
 );
-/** Rules can be made from apps, websites and documents, not from times */
+/** Rules can be made from apps, websites, URLs and documents, not from times */
 const ruleDrafts = computed(() =>
     selectedNodes.value.length && !selectedBlocks.value.length && !range.value
         ? selectedNodes.value.map((node) => ruleDraftForGroup(node))
@@ -1027,8 +1029,8 @@ const hasActivity = computed(() => segments.value.length > 0);
                                 v-model="search"
                                 size="sm"
                                 class="w-full pl-7"
-                                placeholder="Filter apps, websites and documents"
-                                aria-label="Filter apps, websites and documents"
+                                placeholder="Filter apps, websites, URLs and documents"
+                                aria-label="Filter apps, websites, URLs and documents"
                                 data-testid="activity_filter" />
                         </div>
                     </div>

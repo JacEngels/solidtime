@@ -116,6 +116,38 @@ describe('buildActivityTree', () => {
         ]);
     });
 
+    it('groups the URLs of a website under it', () => {
+        const urls = [
+            'https://www.example.com/docs/',
+            'http://example.com/docs',
+            'https://example.com/search?q=a',
+            'https://example.com/',
+        ];
+        const pages = buildActivityTree(
+            buildSegments(
+                urls.map((url, i) => ({
+                    ...activity(String(i), i * 10, i * 10 + 10 - i, 'Chrome', null, 'example.com'),
+                    url,
+                })),
+                [],
+                ms(0),
+                ms(60)
+            )
+        );
+        const website = pages[0]!.items[0]!;
+
+        expect(website.items!.map((page) => [page.label, page.address, page.seconds])).toEqual([
+            ['/docs', 'example.com/docs', 19 * 60],
+            ['/search?q=a', 'example.com/search?q=a', 8 * 60],
+            ['/', 'example.com', 7 * 60],
+        ]);
+        expect(indexActivityTree(pages).get(website.items![0]!.key)!.segments).toHaveLength(2);
+        expect(
+            filterActivityTree(pages, 'search')[0]!.items[0]!.items!.map((page) => page.label)
+        ).toEqual(['/search?q=a']);
+        expect(filterActivityTree(pages, 'example.com')[0]!.items[0]!.items).toHaveLength(3);
+    });
+
     it('keeps whole apps that match a filter and only matching items of other apps', () => {
         expect(filterActivityTree(tree, 'code').map((app) => app.items.length)).toEqual([1]);
         const filtered = filterActivityTree(tree, 'example');
