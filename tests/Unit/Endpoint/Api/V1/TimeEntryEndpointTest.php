@@ -3585,7 +3585,8 @@ class TimeEntryEndpointTest extends ApiEndpointTestAbstract
         ]);
         $otherUser = User::factory()->create();
         $otherMember = Member::factory()->forOrganization($data->organization)->forUser($otherUser)->role(Role::Employee)->create();
-        $timeEntry = TimeEntry::factory()->forOrganization($data->organization)->forMember($data->member)->active()->create();
+        $project = Project::factory()->forOrganization($data->organization)->create();
+        $timeEntry = TimeEntry::factory()->forOrganization($data->organization)->forMember($data->member)->forProject($project)->active()->create();
         Passport::actingAs($data->user);
 
         // Act
@@ -3601,6 +3602,78 @@ class TimeEntryEndpointTest extends ApiEndpointTestAbstract
             'member_id' => $otherMember->getKey(),
             'user_id' => $otherUser->getKey(),
         ]);
+    }
+
+    public function test_update_endpoint_can_not_stop_running_time_entry_without_project_or_description(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'time-entries:update:own',
+        ]);
+        $project = Project::factory()->forOrganization($data->organization)->create();
+        $factory = TimeEntry::factory()->forOrganization($data->organization)->forMember($data->member)->active();
+        $timeEntries = [
+            $factory->create(['description' => 'Work']),
+            $factory->forProject($project)->create(['description' => '']),
+            $factory->forProject($project)->create(['description' => '  ']),
+        ];
+        Passport::actingAs($data->user);
+
+        foreach ($timeEntries as $timeEntry) {
+            // Act
+            $response = $this->putJson(route('api.v1.time-entries.update', [$data->organization->getKey(), $timeEntry->getKey()]), [
+                'end' => Carbon::now()->toIso8601ZuluString(),
+            ]);
+
+            // Assert
+            $response->assertStatus(400);
+            $response->assertJsonPath('key', 'time_entry_incomplete');
+            $this->assertNull($timeEntry->refresh()->end);
+        }
+    }
+
+    public function test_update_endpoint_can_stop_running_time_entry_if_project_and_description_are_sent_with_the_end(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'time-entries:update:own',
+        ]);
+        $project = Project::factory()->forOrganization($data->organization)->isPublic()->create();
+        $timeEntry = TimeEntry::factory()->forOrganization($data->organization)->forMember($data->member)->active()->create(['description' => '']);
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.time-entries.update', [$data->organization->getKey(), $timeEntry->getKey()]), [
+            'end' => Carbon::now()->toIso8601ZuluString(),
+            'project_id' => $project->getKey(),
+            'description' => 'Work',
+        ]);
+
+        // Assert
+        $response->assertStatus(200);
+        $timeEntry->refresh();
+        $this->assertNotNull($timeEntry->end);
+        $this->assertSame($project->getKey(), $timeEntry->project_id);
+        $this->assertSame('Work', $timeEntry->description);
+    }
+
+    public function test_update_endpoint_can_stop_running_break_without_project_and_description(): void
+    {
+        // Arrange
+        $data = $this->createUserWithPermission([
+            'time-entries:update:own',
+        ]);
+        $timeEntry = TimeEntry::factory()->forOrganization($data->organization)->forMember($data->member)->isBreak()->active()->create(['description' => '']);
+        Passport::actingAs($data->user);
+
+        // Act
+        $response = $this->putJson(route('api.v1.time-entries.update', [$data->organization->getKey(), $timeEntry->getKey()]), [
+            'end' => Carbon::now()->toIso8601ZuluString(),
+        ]);
+
+        // Assert
+        $response->assertStatus(200);
+        $this->assertNotNull($timeEntry->refresh()->end);
     }
 
     public function test_update_endpoint_can_update_project_and_automatically_set_client(): void

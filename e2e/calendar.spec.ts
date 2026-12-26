@@ -15,6 +15,7 @@ import {
     updateUserProfileViaApi,
     updateOrganizationSettingViaApi,
 } from './utils/api';
+import { completeStopTimerModal } from './utils/currentTimeEntry';
 
 async function goToCalendar(page: Page) {
     await page.goto(PLAYWRIGHT_BASE_URL + '/calendar');
@@ -480,7 +481,10 @@ test('test that context menu stop on running entry sets end time', async ({ page
                 response.request().method() === 'PUT' &&
                 response.status() === 200
         ),
-        page.getByRole('menuitem', { name: 'Stop' }).click(),
+        page
+            .getByRole('menuitem', { name: 'Stop' })
+            .click()
+            .then(() => completeStopTimerModal(page)),
     ]);
 
     const body = await updateResponse.json();
@@ -2319,7 +2323,10 @@ test.describe('Running Entry Behavior', () => {
                     r.request().method() === 'PUT' &&
                     r.status() === 200
             ),
-            page.getByRole('menuitem', { name: 'Stop' }).click(),
+            page
+                .getByRole('menuitem', { name: 'Stop' })
+                .click()
+                .then(() => completeStopTimerModal(page)),
         ]);
 
         // After stopping, event should no longer have running-entry class

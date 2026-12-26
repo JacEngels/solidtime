@@ -30,8 +30,8 @@ const { currentTimeEntry } = storeToRefs(useCurrentTimeEntryStore());
 const { setActiveState } = useCurrentTimeEntryStore();
 
 async function startTaskTimer() {
-    if (currentTimeEntry.value.id) {
-        await setActiveState(false);
+    if (currentTimeEntry.value.id && !(await setActiveState(false))) {
+        return;
     }
     currentTimeEntry.value.description = props.timeEntry.description;
     currentTimeEntry.value.project_id = props.timeEntry.project_id;

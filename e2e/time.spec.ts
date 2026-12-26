@@ -13,6 +13,7 @@ import {
     createProjectViaApi,
     createBillableProjectViaApi,
     createBareTimeEntryViaApi,
+    setupTestContext,
     createTimeEntryViaApi,
     updateOrganizationCurrencyViaWeb,
     updateOrganizationSettingViaApi,
@@ -53,22 +54,12 @@ async function goToOrganizationSettings(page: Page) {
     await page.getByRole('menuitem', { name: 'Organization Settings' }).click();
 }
 
+// Stopping a timer needs a project and description, so entries without them are created via the API
 async function createEmptyTimeEntry(page: Page) {
-    await Promise.all([
-        newTimeEntryResponse(page),
-        startOrStopTimerWithButton(page),
-        assertThatTimerHasStarted(page),
-    ]);
-    // Wait for the timer to accumulate some duration so the stopped entry has duration > 0
-    await expect(page.getByTestId('time_entry_time')).not.toHaveValue('00:00:00');
-    await Promise.all([
-        stoppedTimeEntryResponse(page),
-        startOrStopTimerWithButton(page),
-        assertThatTimerIsStopped(page),
-        page.waitForResponse(
-            (response) => response.url().includes('/time-entries') && response.status() === 200
-        ),
-    ]);
+    const ctx = await setupTestContext(page);
+    await createBareTimeEntryViaApi(ctx, '', '1min');
+    await page.reload();
+    await expect(page.locator('[data-testid="time_entry_row"]').first()).toBeVisible();
 }
 
 async function setTimeEntriesGrouping(page: Page, enabled: boolean) {

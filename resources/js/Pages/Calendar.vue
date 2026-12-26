@@ -77,6 +77,12 @@ async function createTimeEntry(
 }
 
 async function updateTimeEntry(entry: import('@/packages/api/src').TimeEntry): Promise<void> {
+    const { currentTimeEntry, setActiveState } = useCurrentTimeEntryStore();
+    if (entry.end !== null && entry.id === currentTimeEntry.id) {
+        // Stop the running timer like everywhere else, so missing details are asked for
+        await setActiveState(false);
+        return;
+    }
     await updateTimeEntryMutation(entry);
 }
 

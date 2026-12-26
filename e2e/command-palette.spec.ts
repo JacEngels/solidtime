@@ -1,6 +1,7 @@
 import { expect, test } from '../playwright/fixtures';
 import { PLAYWRIGHT_BASE_URL } from '../playwright/config';
 import type { Page } from '@playwright/test';
+import { completeStopTimerModal } from './utils/currentTimeEntry';
 
 const TIMER_BUTTON_SELECTOR = '[data-testid="dashboard_timer"] [data-testid="timer_button"]';
 
@@ -234,6 +235,7 @@ test.describe('Command Palette', () => {
             await openCommandPalette(page);
             await searchInCommandPalette(page, 'Stop Timer');
             await selectCommand(page, 'Stop Timer');
+            await completeStopTimerModal(page);
             await assertTimerIsStopped(page);
         });
 

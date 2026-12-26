@@ -38,6 +38,18 @@ export type ResumeTimeEntryContext = {
     billable: boolean;
 };
 
+export type StopDetails = Pick<TimeEntry, 'description' | 'project_id' | 'task_id' | 'billable'>;
+
+/**
+ * A work timer can only be stopped with a project and a description (also enforced by the API).
+ * Breaks can not have a project, so they can always be stopped.
+ */
+export function isMissingStopDetails(
+    timeEntry: Pick<TimeEntry, 'type' | 'description' | 'project_id'>
+): boolean {
+    return timeEntry.type !== 'break' && (!timeEntry.project_id || !timeEntry.description?.trim());
+}
+
 /**
  * Time entries are loaded newest-first. Ignore scheduled entries so resuming after a break
  * always uses the latest work entry that has actually started.
@@ -63,6 +75,35 @@ export const useCurrentTimeEntryStore = defineStore('currentTimeEntry', () => {
 
     function $reset() {
         currentTimeEntry.value = { ...emptyTimeEntry };
+    }
+
+    // While the user is asked for the missing project/description (see StopTimerModal)
+    const isRequestingStopDetails = ref(false);
+    let resolveStopDetails: ((details: StopDetails | null) => void) | null = null;
+
+    function answerStopDetails(details: StopDetails | null) {
+        isRequestingStopDetails.value = false;
+        resolveStopDetails?.(details);
+        resolveStopDetails = null;
+    }
+
+    /**
+     * Asks the user for the project and description if the running timer does not have them yet.
+     * @returns the entered details (empty if nothing was missing), or null if the user cancelled
+     * and the timer has to keep running
+     */
+    async function requestMissingStopDetails(): Promise<Partial<StopDetails> | null> {
+        if (!isMissingStopDetails(currentTimeEntry.value)) {
+            return {};
+        }
+        answerStopDetails(null);
+        const timeEntryId = currentTimeEntry.value.id;
+        const details = await new Promise<StopDetails | null>((resolve) => {
+            resolveStopDetails = resolve;
+            isRequestingStopDetails.value = true;
+        });
+        // The timer could have been stopped somewhere else in the meantime
+        return currentTimeEntry.value.id === timeEntryId ? details : null;
     }
 
     const now = ref<null | Dayjs>(null);
@@ -145,11 +186,20 @@ export const useCurrentTimeEntryStore = defineStore('currentTimeEntry', () => {
         }
     }
 
-    async function stopTimer(endTime?: string) {
+    /**
+     * @returns false if the timer keeps running because the user did not enter the missing details
+     */
+    async function stopTimer(endTime?: string): Promise<boolean> {
         const user = getCurrentUserId();
         const organization = getCurrentOrganizationId();
         if (organization) {
+            // Taken before asking for missing details, so filling them in does not count as work
             const currentDateTime = endTime ?? dayjs().utc().format();
+            const details = await requestMissingStopDetails();
+            if (details === null) {
+                return false;
+            }
+            stopLiveTimer();
             await handleApiRequestNotifications(
                 () =>
                     api.updateTimeEntry(
@@ -157,6 +207,9 @@ export const useCurrentTimeEntryStore = defineStore('currentTimeEntry', () => {
                             user_id: user,
                             start: currentTimeEntry.value.start,
                             end: currentDateTime,
+                            // The update of a just typed description could still be in flight
+                            description: currentTimeEntry.value.description,
+                            ...details,
                         },
                         {
                             params: {
@@ -168,6 +221,7 @@ export const useCurrentTimeEntryStore = defineStore('currentTimeEntry', () => {
                 'Timer stopped!'
             );
             $reset();
+            return true;
         } else {
             throw new Error('Failed to stop current timer because organization ID is missing.');
         }
@@ -182,7 +236,9 @@ export const useCurrentTimeEntryStore = defineStore('currentTimeEntry', () => {
         // One timestamp for both the work end and the break start, so the entries touch exactly
         const switchTime = dayjs().utc().format();
         if (isActive.value && currentTimeEntry.value.type !== 'break') {
-            await stopTimer(switchTime);
+            if (!(await stopTimer(switchTime))) {
+                return;
+            }
         }
         startLiveTimer();
         const response = await handleApiRequestNotifications(
@@ -210,7 +266,6 @@ export const useCurrentTimeEntryStore = defineStore('currentTimeEntry', () => {
 
     async function resumeWorkAfterBreak(context: ResumeTimeEntryContext) {
         if (isActive.value && currentTimeEntry.value.type === 'break') {
-            stopLiveTimer();
             await stopTimer();
         }
         currentTimeEntry.value = {
@@ -229,6 +284,17 @@ export const useCurrentTimeEntryStore = defineStore('currentTimeEntry', () => {
 
     async function updateTimer() {
         const user = getCurrentUserId();
+        const end = currentTimeEntry.value.end;
+        if (end !== null && isMissingStopDetails(currentTimeEntry.value)) {
+            // Setting an end stops the timer. Keep it running until the details are complete.
+            currentTimeEntry.value.end = null;
+            const details = await requestMissingStopDetails();
+            if (details === null) {
+                await fetchCurrentTimeEntry();
+                return;
+            }
+            Object.assign(currentTimeEntry.value, details, { end });
+        }
         const organization = getCurrentOrganizationId();
         if (organization) {
             const response = await handleApiRequestNotifications(
@@ -296,19 +362,26 @@ export const useCurrentTimeEntryStore = defineStore('currentTimeEntry', () => {
         { immediate: true }
     );
 
-    async function setActiveState(newState: boolean) {
+    /**
+     * @returns false if the timer was not stopped because the user cancelled
+     */
+    async function setActiveState(newState: boolean): Promise<boolean> {
         if (newState) {
             startLiveTimer();
             await startTimer();
         } else {
-            stopLiveTimer();
-            await stopTimer();
+            if (!(await stopTimer())) {
+                return false;
+            }
         }
         queryClient.invalidateQueries({ queryKey: ['timeEntries'] });
         queryClient.invalidateQueries({ queryKey: ['goals'] });
+        return true;
     }
 
     return {
+        isRequestingStopDetails,
+        answerStopDetails,
         currentTimeEntry,
         fetchCurrentTimeEntry,
         updateTimer,

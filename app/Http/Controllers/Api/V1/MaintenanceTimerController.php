@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1;
 
 use App\Exceptions\Api\OverlappingTimeEntryApiException;
+use App\Exceptions\Api\TimeEntryIncompleteApiException;
 use App\Exceptions\Api\TimeEntryStillRunningApiException;
 use App\Http\Requests\V1\MaintenanceTimer\MaintenanceTimerStartRequest;
 use App\Http\Resources\V1\TimeEntry\TimeEntryResource;
@@ -27,6 +28,11 @@ use Illuminate\Support\Facades\DB;
 class MaintenanceTimerController extends Controller
 {
     public const string PROJECT_PREFIX = 'Onderhoud: ';
+
+    /**
+     * Timers can only be stopped with a description, and the extension has no field to enter one.
+     */
+    public const string DEFAULT_DESCRIPTION = 'Onderhoud';
 
     /**
      * Get the running timer for the browser extension
@@ -60,10 +66,11 @@ class MaintenanceTimerController extends Controller
      * Stop the running timer for the browser extension
      *
      * Stops the running time entry of the authenticated user. Does nothing when no timer is running.
+     * Fails when the timer has no project or description yet.
      *
      * @operationId stopMaintenanceTimer
      *
-     * @throws AuthorizationException
+     * @throws AuthorizationException|TimeEntryIncompleteApiException
      */
     public function stop(Organization $organization): JsonResponse
     {
@@ -85,11 +92,12 @@ class MaintenanceTimerController extends Controller
      * Start a maintenance timer for a website
      *
      * Starts a time entry for the authenticated member on the project "Onderhoud: {domain}" (created when missing).
-     * With `stop_running`, a running time entry of the user is stopped first.
+     * With `stop_running`, a running time entry of the user is stopped first,
+     * which fails when it has no project or description yet.
      *
      * @operationId startMaintenanceTimer
      *
-     * @throws AuthorizationException|TimeEntryStillRunningApiException|OverlappingTimeEntryApiException
+     * @throws AuthorizationException|TimeEntryStillRunningApiException|TimeEntryIncompleteApiException|OverlappingTimeEntryApiException
      */
     public function start(Organization $organization, MaintenanceTimerStartRequest $request, ColorService $colorService): TimeEntryResource
     {
@@ -126,7 +134,7 @@ class MaintenanceTimerController extends Controller
                 $timeEntry = new TimeEntry;
                 $timeEntry->start = $now;
                 $timeEntry->end = null;
-                $timeEntry->description = '';
+                $timeEntry->description = self::DEFAULT_DESCRIPTION;
                 $timeEntry->billable = $project->is_billable && $this->canUseBillableRates($organization);
                 $timeEntry->tags = [];
                 $timeEntry->member()->associate($member);
@@ -150,9 +158,15 @@ class MaintenanceTimerController extends Controller
         ]);
     }
 
+    /**
+     * @throws TimeEntryIncompleteApiException
+     */
     private function stopRunning(string $userId, Carbon $now): void
     {
         $running = TimeEntry::query()->where('user_id', $userId)->whereNull('end')->with('project')->get();
+        if ($running->contains(fn (TimeEntry $entry): bool => ! $entry->canBeStopped())) {
+            throw new TimeEntryIncompleteApiException;
+        }
         foreach ($running as $entry) {
             $entry->end = $now->copy()->max($entry->start);
             $entry->save();

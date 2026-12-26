@@ -33,6 +33,7 @@ class MaintenanceTimerEndpointTest extends ApiEndpointTestAbstract
         $response->assertJsonPath('project.name', 'Onderhoud: example.com');
         $response->assertJsonPath('data.start', '2026-03-02T10:15:30Z');
         $response->assertJsonPath('data.end', null);
+        $response->assertJsonPath('data.description', 'Onderhoud');
         $this->assertSame($data->member->getKey(), TimeEntry::query()->sole()->member_id);
         $project = Project::query()->where('name', 'Onderhoud: example.com')->sole();
         $this->assertTrue($project->is_public);
@@ -69,7 +70,8 @@ class MaintenanceTimerEndpointTest extends ApiEndpointTestAbstract
         // Arrange
         Carbon::setTestNow('2026-03-02 10:00:00');
         $data = $this->createUserWithRole(Role::Employee);
-        $running = TimeEntry::factory()->forMember($data->member)->active()->create(['start' => '2026-03-02 09:00:00']);
+        $project = Project::factory()->forOrganization($data->organization)->create();
+        $running = TimeEntry::factory()->forMember($data->member)->forProject($project)->active()->create(['start' => '2026-03-02 09:00:00']);
         Passport::actingAs($data->user);
         $url = route('api.v1.maintenance-timer.start', [$data->organization->getKey()]);
 
@@ -83,6 +85,29 @@ class MaintenanceTimerEndpointTest extends ApiEndpointTestAbstract
         $switched->assertCreated();
         $this->assertSame('2026-03-02 10:00:00', $running->refresh()->end?->format('Y-m-d H:i:s'));
         $this->assertSame(1, TimeEntry::query()->whereNull('end')->count());
+    }
+
+    public function test_a_running_timer_without_project_or_description_is_not_stopped(): void
+    {
+        // Arrange
+        $data = $this->createUserWithRole(Role::Employee);
+        $running = TimeEntry::factory()->forMember($data->member)->active()->create(['description' => '']);
+        Passport::actingAs($data->user);
+
+        // Act
+        $stopped = $this->postJson(route('api.v1.maintenance-timer.stop', [$data->organization->getKey()]));
+        $switched = $this->postJson(route('api.v1.maintenance-timer.start', [$data->organization->getKey()]), [
+            'domain' => 'example.com',
+            'stop_running' => true,
+        ]);
+
+        // Assert
+        foreach ([$stopped, $switched] as $response) {
+            $response->assertStatus(400);
+            $response->assertJsonPath('key', 'time_entry_incomplete');
+        }
+        $this->assertNull($running->refresh()->end);
+        $this->assertSame(1, TimeEntry::query()->count());
     }
 
     public function test_the_domain_must_be_a_domain_name(): void

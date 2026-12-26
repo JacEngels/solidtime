@@ -134,6 +134,31 @@ class SolidtimeServerToolsTest extends TestCaseWithDatabase
         $this->assertNotNull(TimeEntry::query()->findOrFail($started['id'])->end);
     }
 
+    public function test_stop_timer_needs_a_project_and_description(): void
+    {
+        // Arrange
+        $data = $this->createUserWithRole(Role::Employee);
+        $project = Project::factory()->forOrganization($data->organization)->isPublic()->billable()->create();
+        SolidtimeServer::actingAs($data->user, 'api')->tool(StartTimer::class)->assertOk();
+        $this->travel(30)->minutes();
+
+        // Act
+        $refused = SolidtimeServer::actingAs($data->user, 'api')->tool(StopTimer::class);
+        $stop = SolidtimeServer::actingAs($data->user, 'api')->tool(StopTimer::class, [
+            'project_id' => $project->id,
+            'description' => 'Meeting',
+        ]);
+
+        // Assert
+        $refused->assertHasErrors();
+        $stop->assertOk();
+        $timeEntry = TimeEntry::query()->sole();
+        $this->assertNotNull($timeEntry->end);
+        $this->assertSame($project->id, $timeEntry->project_id);
+        $this->assertSame('Meeting', $timeEntry->description);
+        $this->assertTrue($timeEntry->billable);
+    }
+
     public function test_stop_timer_fails_if_no_timer_is_running(): void
     {
         // Arrange

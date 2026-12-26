@@ -10,6 +10,7 @@ use App\Exceptions\Api\FeatureIsNotAvailableInFreePlanApiException;
 use App\Exceptions\Api\OverlappingTimeEntryApiException;
 use App\Exceptions\Api\PdfRendererIsNotConfiguredException;
 use App\Exceptions\Api\TimeEntryCanNotBeRestartedApiException;
+use App\Exceptions\Api\TimeEntryIncompleteApiException;
 use App\Exceptions\Api\TimeEntryMemberCanNotBeChangedWhileRunningApiException;
 use App\Exceptions\Api\TimeEntryStillRunningApiException;
 use App\Http\Requests\V1\TimeEntry\TimeEntryAggregateExportRequest;
@@ -733,9 +734,9 @@ class TimeEntryController extends Controller
     /**
      * Update time entry
      *
-     * To stop a running timer, set `end` to the stop time (UTC). Times the user gives in their own timezone must be converted to UTC first.
+     * To stop a running timer, set `end` to the stop time (UTC). A timer (except a break) can only be stopped when it has a project and a description; both can be sent in the same request. Times the user gives in their own timezone must be converted to UTC first.
      *
-     * @throws AuthorizationException|TimeEntryCanNotBeRestartedApiException|TimeEntryMemberCanNotBeChangedWhileRunningApiException
+     * @throws AuthorizationException|TimeEntryCanNotBeRestartedApiException|TimeEntryIncompleteApiException|TimeEntryMemberCanNotBeChangedWhileRunningApiException
      *
      * @operationId updateTimeEntry
      */
@@ -780,6 +781,7 @@ class TimeEntryController extends Controller
             $task = $request->input('task_id') !== null ? Task::findOrFail((string) $request->input('task_id')) : null;
         }
 
+        $wasRunning = $timeEntry->end === null;
         $wasBillable = $timeEntry->billable;
         $timeEntry->fill($request->validated());
         // Organizations that can not use billable rates can keep or remove the billable flag, but not set it
@@ -795,6 +797,9 @@ class TimeEntryController extends Controller
             $timeEntry->task()->disassociate();
         }
         $timeEntry->description = $request->input('description', $timeEntry->description) ?? '';
+        if ($wasRunning && $timeEntry->end !== null && ! $timeEntry->canBeStopped()) {
+            throw new TimeEntryIncompleteApiException;
+        }
         $timeEntry->setComputedAttributeValue('billable_rate');
         $timeEntry->save();
 
