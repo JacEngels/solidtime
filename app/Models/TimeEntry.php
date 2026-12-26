@@ -190,6 +190,15 @@ class TimeEntry extends Model implements AuditableContract
         return $this->scopeComputedAttributesGenerate($builder, $attributes);
     }
 
+    /**
+     * A running work timer needs a project and a description before it can be stopped. Breaks can not have a project.
+     */
+    public function canBeStopped(): bool
+    {
+        return $this->type === TimeEntryType::Break
+            || ($this->project_id !== null && trim($this->description) !== '');
+    }
+
     public function getDuration(): ?CarbonInterval
     {
         return $this->end === null ? null : $this->start->diffAsCarbonInterval($this->end);

@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test';
 import {
     assertThatTimerHasStarted,
     assertThatTimerIsStopped,
+    completeStopTimerModal,
     newTimeEntryResponse,
     startOrStopTimerWithButton,
     stoppedTimeEntryResponse,
@@ -40,7 +41,9 @@ test('test that switching to a break stops the work timer and starts a break ent
     // Switch to break: stops the work entry and starts a break entry
     await Promise.all([
         newTimeEntryResponse(page, { description: '', type: 'break' }),
-        visibleBreakButton(page).click(),
+        visibleBreakButton(page)
+            .click()
+            .then(() => completeStopTimerModal(page)),
     ]);
     await expect(page.getByText('On break')).toBeVisible();
 
@@ -81,7 +84,9 @@ test('test that stopping a break returns to an idle tracker where a fresh entry 
     // Switch to a break
     await Promise.all([
         newTimeEntryResponse(page, { description: '', type: 'break' }),
-        visibleBreakButton(page).click(),
+        visibleBreakButton(page)
+            .click()
+            .then(() => completeStopTimerModal(page)),
     ]);
     await expect(page.getByText('On break')).toBeVisible();
 
@@ -221,13 +226,6 @@ test.describe('Org-level breaks setting', () => {
         ]);
         await assertThatTimerHasStarted(employeePage);
         await expect(employeePage.getByRole('button', { name: 'Take a break' })).toHaveCount(0);
-
-        // Cleanup: stop the running entry
-        await Promise.all([
-            stoppedTimeEntryResponse(employeePage, { description: 'Employee work', type: 'work' }),
-            startOrStopTimerWithButton(employeePage),
-        ]);
-        await assertThatTimerIsStopped(employeePage);
     });
 });
 

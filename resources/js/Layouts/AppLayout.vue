@@ -59,6 +59,7 @@ import LoadingSpinner from '@/packages/ui/src/LoadingSpinner.vue';
 import { twMerge } from 'tailwind-merge';
 import { Button } from '@/packages/ui/src/Buttons';
 import { openFeedback } from '@/utils/feedback';
+import StopTimerModal from '@/Components/StopTimerModal.vue';
 import { CommandPaletteProvider } from '@/Components/CommandPalette';
 import { useCommandPalette } from '@/utils/useCommandPalette';
 import { useTabTimerIndicator } from '@/utils/useTabTimerIndicator';
@@ -419,5 +420,6 @@ const page = usePage<{
     <NotificationContainer></NotificationContainer>
     <UserTimezoneMismatchModal></UserTimezoneMismatchModal>
     <CommandPaletteProvider></CommandPaletteProvider>
+    <StopTimerModal></StopTimerModal>
     <UpgradeModal v-model:show="showBillableRatesUpgradeModal" feature="billable-rates" />
 </template>

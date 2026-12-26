@@ -58,8 +58,8 @@ const { currentTimeEntry } = storeToRefs(currentTimeEntryStore);
 const { setActiveState } = currentTimeEntryStore;
 
 async function startTimeEntry(timeEntry: Omit<CreateTimeEntryBody, 'member_id'>) {
-    if (currentTimeEntry.value.id) {
-        await setActiveState(false);
+    if (currentTimeEntry.value.id && !(await setActiveState(false))) {
+        return;
     }
     await createTimeEntryMutation(timeEntry);
     useCurrentTimeEntryStore().fetchCurrentTimeEntry();

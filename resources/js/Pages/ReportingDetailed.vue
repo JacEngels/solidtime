@@ -191,8 +191,8 @@ async function createClient(body: CreateClientBody): Promise<Client | undefined>
 }
 
 async function startTimeEntryFromExisting(entry: TimeEntry) {
-    if (currentTimeEntry.value.id) {
-        await setActiveState(false);
+    if (currentTimeEntry.value.id && !(await setActiveState(false))) {
+        return;
     }
     await createTimeEntry({
         project_id: entry.project_id,

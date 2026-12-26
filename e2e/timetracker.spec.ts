@@ -3,6 +3,7 @@ import { PLAYWRIGHT_BASE_URL } from '../playwright/config';
 import {
     assertThatTimerHasStarted,
     assertThatTimerIsStopped,
+    completeStopTimerModal,
     newTimeEntryResponse,
     startOrStopTimerWithButton,
     stoppedTimeEntryResponse,
@@ -26,14 +27,28 @@ async function goToDashboard(page: Page) {
     await page.goto(PLAYWRIGHT_BASE_URL + '/dashboard');
 }
 
-test('test that starting and stopping a timer without description and project works', async ({
+test('test that a timer can be started without details and asks for them when it is stopped', async ({
     page,
 }) => {
     await goToDashboard(page);
     await Promise.all([newTimeEntryResponse(page), startOrStopTimerWithButton(page)]);
     await assertThatTimerHasStarted(page);
     await page.waitForTimeout(1500);
-    await Promise.all([stoppedTimeEntryResponse(page), startOrStopTimerWithButton(page)]);
+
+    // Cancelling keeps the timer running
+    await page
+        .getByTestId('dashboard_timer')
+        .getByTestId('timer_button')
+        .locator('visible=true')
+        .click();
+    await expect(page.getByRole('button', { name: 'Stop timer', exact: true })).toBeDisabled();
+    await page.getByRole('button', { name: 'Keep running' }).click();
+    await assertThatTimerHasStarted(page);
+
+    await Promise.all([
+        stoppedTimeEntryResponse(page, { description: 'Stopped work' }),
+        startOrStopTimerWithButton(page),
+    ]);
     await assertThatTimerIsStopped(page);
 });
 
@@ -320,7 +335,7 @@ test('test that setting an end time with a different date via the timetracker ra
                 response.request().method() === 'PUT' &&
                 response.status() === 200
         ),
-        confirmButton.click(),
+        confirmButton.click().then(() => completeStopTimerModal(page)),
     ]);
     const updateBody = await updateResponse.json();
     expect(updateBody.data.start).toBeTruthy();
