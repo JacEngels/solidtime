@@ -20,6 +20,7 @@ use App\Models\Activity\Activity;
 use App\Models\Activity\ActivityDevice;
 use App\Models\Activity\ActivityIcon;
 use App\Models\Activity\ActivityIdlePeriod;
+use App\Models\Activity\ActivityLine;
 use App\Models\Activity\ActivitySettings;
 use App\Service\Activity\ActivityService;
 use App\Service\Activity\FaviconService;
@@ -166,6 +167,7 @@ class ActivityController extends Controller
             ->delete();
         if ($start === null) {
             ActivityIcon::query()->whereBelongsTo($user, 'user')->delete();
+            ActivityLine::query()->whereBelongsTo($user, 'user')->delete();
         }
 
         return [

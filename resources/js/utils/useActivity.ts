@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import axios from 'axios';
-import { computed, ref, type Ref } from 'vue';
+import { computed, type Ref } from 'vue';
 import {
     api,
     type ActivityIndexResponse,
@@ -16,7 +16,7 @@ import { getCurrentOrganizationId } from '@/utils/useUser';
 const SETTINGS_KEY = ['activity', 'settings'] as const;
 const DEVICES_KEY = ['activity', 'devices'] as const;
 
-function errorMessage(error: unknown): string {
+export function errorMessage(error: unknown): string {
     return axios.isAxiosError(error)
         ? (error.response?.data?.message ?? 'Please try again later.')
         : 'Please try again later.';
@@ -179,7 +179,7 @@ export function useDeleteActivitiesMutation() {
     });
 }
 
-function rulesKey(organizationId: string | null) {
+export function rulesKey(organizationId: string | null) {
     return ['activity', 'rules', organizationId] as const;
 }
 
@@ -248,29 +248,4 @@ export function useDeleteActivityRuleMutation() {
             queryClient.invalidateQueries({ queryKey: ['activity', 'rules'] });
         },
     });
-}
-
-const DISMISSED_KEY = 'solidtime.activity.dismissed-suggestions';
-const MAX_DISMISSED = 500;
-
-/** Keys of suggestions the user dismissed, kept in this browser */
-export function useDismissedSuggestions() {
-    const dismissed = ref<string[]>(readDismissed());
-
-    function readDismissed(): string[] {
-        try {
-            const value = JSON.parse(localStorage.getItem(DISMISSED_KEY) ?? '[]');
-            return Array.isArray(value) ? value.filter((v) => typeof v === 'string') : [];
-        } catch {
-            return [];
-        }
-    }
-
-    function dismiss(key: string) {
-        dismissed.value = [...dismissed.value.filter((k) => k !== key), key].slice(-MAX_DISMISSED);
-        localStorage.setItem(DISMISSED_KEY, JSON.stringify(dismissed.value));
-    }
-
-    const dismissedSet = computed(() => new Set(dismissed.value));
-    return { dismissed: dismissedSet, dismiss };
 }

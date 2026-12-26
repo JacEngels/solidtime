@@ -4,17 +4,15 @@ import {
     buildTimelineBlocks,
     cleanTitle,
     clipSegments,
-    blockKey,
     buildActivityTree,
     filterActivityTree,
     iconKey,
     indexActivityTree,
     nodeIconKey,
-    segmentsInBlock,
     uniqueSegments,
     mergeIntoSpans,
     subtractIntervals,
-    totalSeconds,
+    unionSeconds,
     type RawActivity,
 } from './activityTimeline';
 
@@ -82,7 +80,7 @@ describe('buildSegments', () => {
             [ms(20), ms(30)],
         ]);
         expect(segments[0]!.title).toBe('x.ts');
-        expect(totalSeconds(segments)).toBe(20 * 60);
+        expect(unionSeconds(segments)).toBe(20 * 60);
     });
 });
 
@@ -140,7 +138,7 @@ describe('buildActivityTree', () => {
 
     it('clips segments to a selected span', () => {
         const clipped = clipSegments(segments, { start: ms(20), end: ms(35) });
-        expect(totalSeconds(clipped)).toBe(15 * 60);
+        expect(unionSeconds(clipped)).toBe(15 * 60);
     });
 });
 
@@ -162,42 +160,47 @@ describe('mergeIntoSpans', () => {
 });
 
 describe('buildTimelineBlocks', () => {
-    it('joins consecutive activity of the same app and summarises titles', () => {
-        const segments = buildSegments(
-            [
-                activity('a', 0, 10, 'Code', 'a.ts'),
-                activity('b', 10, 30, 'Code', 'b.ts'),
-                activity('c', 30, 35, 'Slack', 'general'),
-                activity('d', 35, 40, 'Code', 'a.ts'),
-            ],
-            [],
-            ms(0),
-            ms(60)
-        );
-        const blocks = buildTimelineBlocks(segments);
-        expect(blocks.map((b) => [b.appName, b.start, b.end])).toEqual([
-            ['Code', ms(0), ms(30)],
-            ['Slack', ms(30), ms(35)],
-            ['Code', ms(35), ms(40)],
+    const segments = buildSegments(
+        [
+            activity('a', 0, 9, 'Code', 'a.ts'),
+            activity('b', 9, 11, 'Slack', 'general'),
+            activity('c', 11, 30, 'Code', 'a.ts'),
+            activity('d', 30, 45, 'Figma', 'Catalogue'),
+            // A pause of 15 minutes
+            activity('e', 60, 63, 'Code', 'a.ts'),
+        ],
+        [],
+        ms(0),
+        ms(120)
+    );
+
+    it('joins windows with the same main item and splits at pauses', () => {
+        const blocks = buildTimelineBlocks(segments, 15);
+        expect(blocks.map((b) => [b.items[0]!.label, b.start, b.end])).toEqual([
+            ['a.ts', ms(0), ms(30)],
+            ['Catalogue', ms(30), ms(45)],
+            ['a.ts', ms(60), ms(63)],
         ]);
-        expect(blocks[0]!.items.map((i) => i.title)).toEqual(['b.ts', 'a.ts']);
+        expect(blocks[0]!.items.map((i) => [i.label, i.seconds])).toEqual([
+            ['a.ts', 28 * 60],
+            ['general', 2 * 60],
+        ]);
+    });
+
+    it('shows less detail with larger windows', () => {
+        expect(buildTimelineBlocks(segments, 60)).toHaveLength(2);
     });
 });
 
-describe('segmentsInBlock', () => {
-    it('returns the segments of the block app within the block', () => {
+describe('several devices', () => {
+    it('cuts idle time only from its own device and counts simultaneous time once', () => {
         const segments = buildSegments(
-            [
-                activity('a', 0, 10, 'Code'),
-                activity('b', 10, 20, 'Slack'),
-                activity('c', 20, 30, 'Code'),
-            ],
-            [],
+            [activity('a', 0, 30, 'Code'), { ...activity('b', 0, 30, 'Mail'), device_id: 'other' }],
+            [{ device_id: 'other', start: at(10), end: at(20) }],
             ms(0),
             ms(60)
         );
-        const block = { start: ms(0), end: ms(10), appName: 'Code' };
-        expect(segmentsInBlock(segments, block).map((s) => s.activityId)).toEqual(['a']);
-        expect(blockKey(block)).toBe(`${ms(0)}|Code`);
+        expect(segments).toHaveLength(3);
+        expect(unionSeconds(segments)).toBe(30 * 60);
     });
 });

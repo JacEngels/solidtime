@@ -175,3 +175,10 @@ export type ActivityIcon = ZodiosResponseByAlias<SolidTimeApi, 'getMyActivityIco
 export type ActivityRule = ZodiosResponseByAlias<SolidTimeApi, 'getMyActivityRules'>['data'][0];
 export type ActivityRuleBody = ZodiosBodyByAlias<SolidTimeApi, 'createMyActivityRule'>;
 export type ActivityRuleMatch = ActivityRule['app_match'];
+export type ActivityAssignment = ZodiosResponseByAlias<
+    SolidTimeApi,
+    'getMyActivityAssignments'
+>['data'][0];
+export type ActivityLine = ZodiosResponseByAlias<SolidTimeApi, 'getMyActivityLines'>['data'][0];
+export type CreateActivityLineBody = ZodiosBodyByAlias<SolidTimeApi, 'createMyActivityLine'>;
+export type UpdateActivityLineBody = ZodiosBodyByAlias<SolidTimeApi, 'updateMyActivityLine'>;

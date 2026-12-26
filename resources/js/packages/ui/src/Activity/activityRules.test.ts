@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildSegments, type RawActivity } from './activityTimeline';
-import {
-    buildSuggestions,
-    ruleDraftForGroup,
-    ruleMatches,
-    type SuggestionRule,
-} from './activitySuggestions';
+import { byPriority, ruleDraftForGroup, ruleMatches, type MatchRule } from './activityRules';
 
 const at = (minutes: number) => new Date(Date.UTC(2026, 0, 5, 9, minutes)).toISOString();
 const ms = (minutes: number) => Date.UTC(2026, 0, 5, 9, minutes);
@@ -30,7 +25,7 @@ function activity(
     };
 }
 
-function rule(overrides: Partial<SuggestionRule>): SuggestionRule {
+function rule(overrides: Partial<MatchRule>): MatchRule {
     return {
         id: 'rule',
         project_id: 'project',
@@ -89,40 +84,10 @@ describe('ruleMatches', () => {
     });
 });
 
-describe('buildSuggestions', () => {
-    it('joins activity of a rule across short gaps', () => {
-        const suggestions = buildSuggestions(segments, [rule({ app_pattern: 'Code' })], []);
-        expect(suggestions.map((s) => [s.start, s.end, s.activeSeconds])).toEqual([
-            [ms(0), ms(40), 37 * 60],
-        ]);
-    });
-
-    it('leaves out spans shorter than the minimum duration', () => {
-        const suggestions = buildSuggestions(
-            segments,
-            [rule({ app_pattern: 'Code', merge_gap_minutes: 0, min_duration_minutes: 18 })],
-            []
-        );
-        expect(suggestions.map((s) => [s.start, s.end])).toEqual([[ms(0), ms(20)]]);
-    });
-
-    it('gives activity to the rule with the highest priority', () => {
-        const general = rule({ id: 'general', app_pattern: 'Code' });
-        const acme = rule({ id: 'acme', title_pattern: 'acme', priority: 10 });
-        const suggestions = buildSuggestions(segments, [general, acme], []);
-        expect(suggestions.map((s) => s.rule.id)).toEqual(['acme']);
-    });
-
-    it('does not suggest time that already has a time entry', () => {
-        const suggestions = buildSuggestions(
-            segments,
-            [rule({ app_pattern: 'Code', merge_gap_minutes: 30 })],
-            [{ start: ms(10), end: ms(30) }]
-        );
-        expect(suggestions.map((s) => [s.start, s.end])).toEqual([
-            [ms(0), ms(10)],
-            [ms(30), ms(52)],
-        ]);
+describe('byPriority', () => {
+    it('sorts by priority and keeps the order of equal rules', () => {
+        const rules = [rule({ id: 'a' }), rule({ id: 'b', priority: 10 }), rule({ id: 'c' })];
+        expect(byPriority(rules).map((r) => r.id)).toEqual(['b', 'a', 'c']);
     });
 });
 
@@ -144,5 +109,12 @@ describe('ruleDraftForGroup', () => {
             'Code',
             'invoice.ts - acme',
         ]);
+        // Specific rules win from the rule of the whole app
+        expect(document.priority).toBeGreaterThan(0);
+    });
+
+    it('uses only the app for windows without a title', () => {
+        const draft = ruleDraftForGroup({ kind: 'document', label: 'Slack', appName: 'Slack' });
+        expect([draft.app_pattern, draft.title_pattern]).toEqual(['Slack', null]);
     });
 });
